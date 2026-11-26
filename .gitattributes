@@ -1,0 +1,21 @@
+# Store text files with LF line endings in the repository so the desktop,
+# the laptop and a Linux server all see the same content.
+* text=auto
+
+# Files that must keep LF even on Windows (read by Apache / Linux shells)
+.htaccess text eol=lf
+*.sh      text eol=lf
+
+# Binary files - never convert
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.webp binary
+*.ico  binary
+*.pdf  binary
+*.zip  binary
+*.xlsx binary
+*.xls  binary
+*.woff binary
+*.woff2 binary

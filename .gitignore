@@ -1,0 +1,73 @@
+# =====================================================================
+# GymSales CRM - files that must NOT be uploaded to GitHub
+# (this repository is public)
+# =====================================================================
+
+# --- Secrets: real configuration (DB password, app_key, cron_key) ---
+# The installer writes this file on the server. Only config.sample.php is tracked.
+crm_app/config/config.php
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+
+# --- Runtime data written by the CRM ---
+# Folder contents are ignored; the protective .htaccess / index.html stay tracked.
+crm_app/storage/installed.lock
+crm_app/storage/cron.lock
+crm_app/storage/tmp/
+crm_app/storage/wa_media/
+
+crm_app/storage/logs/*
+!crm_app/storage/logs/.htaccess
+!crm_app/storage/logs/index.html
+
+crm_app/storage/sessions/*
+!crm_app/storage/sessions/.htaccess
+!crm_app/storage/sessions/index.html
+
+crm_app/storage/uploads/*
+!crm_app/storage/uploads/.htaccess
+!crm_app/storage/uploads/index.html
+
+crm_app/storage/backups/*
+!crm_app/storage/backups/.htaccess
+!crm_app/storage/backups/index.html
+
+# Public uploads (logo, product images) - user content, not source code
+public_html/uploads/*
+!public_html/uploads/.htaccess
+!public_html/uploads/index.html
+!public_html/uploads/company/
+public_html/uploads/company/*
+!public_html/uploads/company/index.html
+!public_html/uploads/products/
+public_html/uploads/products/*
+!public_html/uploads/products/index.html
+
+# --- Build output / release packages ---
+dist/
+
+# --- Private business data (product catalogue with dealer / wholesale prices) ---
+imports/
+
+# --- Database dumps and backups (database/database.sql IS tracked) ---
+*.sql.gz
+*.sql.zip
+*backup*.sql
+
+# --- Logs, temp, OS and editor files ---
+*.log
+*.tmp
+*.swp
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
+
+# --- Per-device Claude Code settings ---
+.claude/settings.local.json

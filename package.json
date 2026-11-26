@@ -4,7 +4,7 @@
   "description": "Enterprise CRM, lead management, WhatsApp and GST billing platform (monorepo). The legacy PHP CRM lives in crm_app/ and public_html/.",
   "packageManager": "pnpm@10.34.9",
   "engines": {
-    "node": ">=22"
+    "node": ">=24.9"
   },
   "scripts": {
     "dev": "pnpm --filter @crm/db run build && pnpm --parallel --filter @crm/api --filter @crm/web run dev",

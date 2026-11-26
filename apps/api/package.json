@@ -37,7 +37,7 @@
     "@nestjs/testing": "^12.6.3",
     "@types/express": "^5.0.6",
     "@types/jest": "^30.0.0",
-    "@types/node": "^22.20.7",
+    "@types/node": "^24",
     "@types/supertest": "^7.2.1",
     "eslint": "^10.15.0",
     "globals": "^17.14.0",

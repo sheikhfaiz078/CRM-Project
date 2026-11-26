@@ -2,7 +2,7 @@
 # Next.js web image (standalone server). Build from the repository root:
 #   docker build -f apps/web/Dockerfile -t crm-web .
 
-ARG NODE_VERSION=22-alpine
+ARG NODE_VERSION=24-alpine
 
 FROM node:${NODE_VERSION} AS base
 ENV PNPM_HOME=/pnpm \

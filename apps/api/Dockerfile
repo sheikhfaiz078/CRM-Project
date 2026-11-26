@@ -3,7 +3,7 @@
 #   docker build -f apps/api/Dockerfile -t crm-api .                       (runtime image)
 #   docker build -f apps/api/Dockerfile --target migrate -t crm-migrate .  (one-off migration task)
 
-ARG NODE_VERSION=22-alpine
+ARG NODE_VERSION=24-alpine
 
 FROM node:${NODE_VERSION} AS base
 ENV PNPM_HOME=/pnpm \

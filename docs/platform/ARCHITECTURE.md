@@ -57,7 +57,7 @@ CRM-Project/
 ```
 
 Tooling (as built in Phase 1): **pnpm 10 workspaces** (Turborepo was dropped: Windows Smart App Control
-blocks its unsigned binary), Node.js 22 LTS in containers (Node 24 locally), **TypeScript 6** strict mode,
+blocks its unsigned binary), Node.js 24 LTS everywhere (Jest needs Node 24.9+ to load NestJS 12 ES modules), **TypeScript 6** strict mode,
 **NestJS 12**, **Next.js 16** (App Router, Cache Components), **Prisma 7** with the `pg` driver adapter,
 **PostgreSQL 16** (Docker Compose locally), Jest for API tests, Playwright for browser end-to-end tests (Phase 14).
 Shared TypeScript settings live in `tsconfig.base.json` rather than a `packages/config` package.

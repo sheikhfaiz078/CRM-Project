@@ -4,7 +4,7 @@ Works on Windows, macOS and Linux. Tested on Windows 11 with Smart App Control o
 
 ## One-time setup
 
-1. Install **Node.js 22 or newer**, **Docker Desktop** and **Git**.
+1. Install **Node.js 24.9 or newer**, **Docker Desktop** and **Git**.
 2. Install pnpm for your user: `npm install -g pnpm@10.34.9`
 3. From the repository root:
 

@@ -48,7 +48,8 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done and tested · ⛔ blocke
 | Log redaction | ✅ Authorization header and cookies never appear in logs (manual check) |
 | `apps/web`: Next.js 16.4 (App Router, Cache Components), Tailwind 4, shadcn/ui (Radix), Lucide, light/dark/system theme, responsive sidebar + top bar, dashboard with **live** system-status card, no fake KPI numbers | ✅ production build; checked in browser: light, dark, mobile drawer |
 | Dockerfiles: API runtime (non-root, health check), migration task image, web standalone image (non-root) | ✅ built locally; containers ran together: migrations applied, API healthy, web showed live status |
-| GitHub Actions CI: secrets-file guard, migrations, format/lint/type-check/build/unit tests, API e2e on PostgreSQL service, Docker builds for api + web | 🟨 runs on push of `phase-1-setup` |
+| GitHub Actions CI: secrets-file guard, migrations, format/lint/type-check/build/unit tests, API e2e on PostgreSQL service, Docker builds for api + web | ✅ green on `3dde726` ([run 45896023734](https://github.com/sheikhfaiz078/CRM-Project/actions/runs/45896023734)) after three fixes found by CI: Next.js route types generated before type-check, Node 24.9+ required by Jest for NestJS 12, empty `public/` folder missing from Git |
+| Node.js version | ✅ Node 24 LTS everywhere (CI, Docker, `engines >=24.9`) |
 | `.env.example` files for root, `packages/db`, `apps/api`, `apps/web`; real `.env` files git-ignored | ✅ |
 
 Not yet testable in Phase 1 (no business endpoints): rate-limit responses (429) are verified when the first

@@ -56,8 +56,12 @@ CRM-Project/
 └── docs/platform/           This architecture, DB design, plan, runbooks, user manual
 ```
 
-Tooling: **pnpm workspaces + Turborepo**, Node.js 22 LTS in containers (Node 24 locally is compatible),
-TypeScript strict mode everywhere, Vitest/Jest for unit tests, Playwright for end-to-end tests.
+Tooling (as built in Phase 1): **pnpm 10 workspaces** (Turborepo was dropped: Windows Smart App Control
+blocks its unsigned binary), Node.js 22 LTS in containers (Node 24 locally), **TypeScript 6** strict mode,
+**NestJS 12**, **Next.js 16** (App Router, Cache Components), **Prisma 7** with the `pg` driver adapter,
+**PostgreSQL 16** (Docker Compose locally), Jest for API tests, Playwright for browser end-to-end tests (Phase 14).
+Shared TypeScript settings live in `tsconfig.base.json` rather than a `packages/config` package.
+Local setup: [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md).
 
 ---
 

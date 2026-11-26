@@ -1,0 +1,19 @@
+# Keep the Docker build context small and free of secrets.
+**/node_modules
+**/.next
+**/dist
+**/.turbo
+**/coverage
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.local
+cdk.out
+
+# Legacy PHP CRM and its release files are not part of the platform images.
+crm_app
+public_html
+database
+deploy
+imports

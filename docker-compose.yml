@@ -1,0 +1,28 @@
+# Local development services for the CRM platform.
+#   pnpm db:start   -> starts PostgreSQL and waits until it is healthy
+#   pnpm db:stop    -> stops it (data is kept in the "pgdata" volume)
+# Values come from the git-ignored .env file next to this one (copy .env.example).
+name: crm-platform
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${LOCAL_PG_USER:-crm}
+      POSTGRES_PASSWORD: ${LOCAL_PG_PASSWORD:?Set LOCAL_PG_PASSWORD in .env (copy .env.example)}
+      POSTGRES_DB: crm_dev
+    ports:
+      # Bound to this computer only; never reachable from the network.
+      - '127.0.0.1:${LOCAL_PG_PORT:-5432}:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d crm_dev']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:

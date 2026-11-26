@@ -15,9 +15,10 @@ Nothing is deployed to production until Phase 14 (security & QA) is complete.
 | Tool | Found | Plan |
 |---|---|---|
 | Node.js | v24.19.0 ✔ | Use it locally; containers pin Node 22 LTS |
-| pnpm | not installed | `corepack enable` (ships with Node) in Phase 1 |
-| Docker / WSL2 | **not installed; CPU virtualization is off in firmware** | Docker is **not required** to develop: CI (GitHub Actions) builds and tests the Docker images. Optional later: enable virtualization in BIOS → install WSL2 + Docker Desktop |
-| PostgreSQL | not installed | Install **PostgreSQL 16 for Windows** (native installer) for local development – decision D2 |
+| pnpm | not installed | Installed per user: `npm install -g pnpm@10.34.9` |
+| Docker | Docker Desktop installed 2026-11-27 (engine 29.9.3). Virtualization was on all along (Windows' hypervisor hides it from the firmware check) | Local PostgreSQL runs in Docker Compose; images are built and tested locally and in CI |
+| PostgreSQL | via Docker | **PostgreSQL 16** container from `docker-compose.yml` (decision D2 updated at your request: Docker instead of a native install) |
+| Smart App Control | **on** | Blocks unsigned binaries such as Turborepo's; the build uses pnpm workspace commands instead. Leave it on |
 | RAM / disk | 7.7 GB / 200 GB free on D: | Enough for Next.js + NestJS + PostgreSQL in development |
 
 ---
@@ -87,7 +88,7 @@ Important for your account **7703-5903-5578 (AWS Free plan, US$100 credits, ~182
 | D4 | PHP-CRM modules missing from the master prompt (inventory & warehouses, suppliers, sales orders & dispatch, installation & service, tasks) | Keep them in the PHP CRM for now and add them to the new platform as **Phase 16+** after the 15 phases |
 | D5 | The PHP CRM on Lightsail in the meantime | **Finish installing and use it** (run `install.php`; apply the pending kernel security update + restart) – the new platform is weeks away |
 
-Technical choices I will make unless you object: pnpm + Turborepo, NestJS with Prisma, pg-boss job queue
+Technical choices I will make unless you object: pnpm workspaces, NestJS with Prisma, pg-boss job queue
 (no Redis), `@react-pdf/renderer` for PDFs (with an Indian-rupee capable font), `qrcode` for PNG/SVG,
 Zod validation, Vitest/Jest + Playwright, AWS CDK in TypeScript, GitHub Actions with AWS OIDC.
 

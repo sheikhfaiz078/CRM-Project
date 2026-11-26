@@ -1,0 +1,18 @@
+# Legacy PHP CRM and its documentation are formatted by hand.
+crm_app/
+public_html/
+database/
+deploy/
+imports/
+docs/
+*.md
+
+# Generated or third-party output
+pnpm-lock.yaml
+**/node_modules/
+**/dist/
+**/.next/
+**/.turbo/
+**/coverage/
+packages/db/src/generated/
+packages/db/prisma/migrations/

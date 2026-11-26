@@ -1,0 +1,32 @@
+// Enterprise CRM platform - PostgreSQL schema.
+// Design reference: docs/platform/DATABASE.md
+// Change this file only together with a migration: pnpm db:migrate --name <change>
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+  runtime      = "nodejs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum OrganizationStatus {
+  active
+  suspended
+  closed
+}
+
+/// A tenant (company) using the platform. Every tenant table will reference it (Phase 2).
+model Organization {
+  id        String             @id @default(uuid(7)) @db.Uuid
+  name      String             @db.VarChar(200)
+  slug      String             @unique @db.VarChar(80)
+  status    OrganizationStatus @default(active)
+  createdAt DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("organizations")
+}

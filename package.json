@@ -1,0 +1,29 @@
+{
+  "name": "crm-platform",
+  "private": true,
+  "description": "Enterprise CRM, lead management, WhatsApp and GST billing platform (monorepo). The legacy PHP CRM lives in crm_app/ and public_html/.",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @crm/db run build && pnpm --parallel --filter @crm/api --filter @crm/web run dev",
+    "build": "pnpm -r run build",
+    "lint": "pnpm -r run lint",
+    "typecheck": "pnpm --filter @crm/db run build && pnpm -r run typecheck",
+    "test": "pnpm -r run test",
+    "test:e2e": "pnpm -r --workspace-concurrency=1 run test:e2e",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm build && pnpm test",
+    "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,css,yml}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,json,css,yml}\"",
+    "db:start": "docker compose up -d --wait postgres",
+    "db:stop": "docker compose stop postgres",
+    "db:migrate": "pnpm --filter @crm/db run db:migrate",
+    "db:deploy": "pnpm --filter @crm/db run db:deploy",
+    "db:generate": "pnpm --filter @crm/db run db:generate"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.1",
+    "typescript": "~6.0.3"
+  }
+}

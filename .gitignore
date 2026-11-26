@@ -8,6 +8,7 @@
 crm_app/config/config.php
 .env
 .env.*
+!.env.example
 *.pem
 *.key
 *.p12
@@ -71,3 +72,23 @@ desktop.ini
 
 # --- Per-device Claude Code settings ---
 .claude/settings.local.json
+
+# =====================================================================
+# New platform (apps/, packages/, infra/) - Node.js / Next.js / Prisma
+# =====================================================================
+node_modules/
+.pnpm-store/
+.turbo/
+dist/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+playwright-report/
+test-results/
+cdk.out/
+# Prisma client is generated at build time
+packages/db/src/generated/
+# Local PostgreSQL data directory (pnpm db:start)
+.local/

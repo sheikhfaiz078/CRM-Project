@@ -8,10 +8,10 @@ export interface DefaultRole {
   grants: Partial<Record<PermissionKey, PermissionScope>>;
 }
 
-const everything = Object.fromEntries(PERMISSION_CATALOG.map((p) => [p.key, 'org'])) as Record<
-  PermissionKey,
-  PermissionScope
->;
+// Administrators hold every permission except being part of the lead round-robin pool.
+const everything = Object.fromEntries(
+  PERMISSION_CATALOG.filter((p) => p.key !== 'lead.receive').map((p) => [p.key, 'org']),
+) as Record<PermissionKey, PermissionScope>;
 
 /**
  * Roles created for every new organisation (architecture section 5). Organisations can edit the

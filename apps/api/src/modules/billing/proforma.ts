@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, HttpCode, Injectable, Param, Patch, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Injectable,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Prisma, ProformaInvoice } from '@crm/db';
 import { z } from 'zod';
@@ -45,7 +56,10 @@ const include = {
   customer: { select: { id: true, customerNumber: true, name: true, gstin: true } },
   quotation: { select: { id: true, quotationNumber: true, revision: true } },
   items: { orderBy: { lineNo: 'asc' as const } },
-  payments: { where: { status: 'received' as const }, select: { id: true, receiptNumber: true, amount: true, paidOn: true } },
+  payments: {
+    where: { status: 'received' as const },
+    select: { id: true, receiptNumber: true, amount: true, paidOn: true },
+  },
 } satisfies Prisma.ProformaInvoiceInclude;
 
 function columns(built: BuiltDocument) {
@@ -78,7 +92,10 @@ export class ProformaService {
         customerId: query.customerId,
         quotationId: query.quotationId,
         proformaNumber: query.q ? { contains: query.q.toUpperCase() } : undefined,
-        proformaDate: { gte: query.from ? dateOnly(query.from) : undefined, lte: query.to ? dateOnly(query.to) : undefined },
+        proformaDate: {
+          gte: query.from ? dateOnly(query.from) : undefined,
+          lte: query.to ? dateOnly(query.to) : undefined,
+        },
       };
       const [rows, total] = await Promise.all([
         tx.proformaInvoice.findMany({
@@ -105,7 +122,12 @@ export class ProformaService {
   async createDraft(
     tx: Tx,
     ctx: AuthContext,
-    input: Omit<DocumentInput, 'terms' | 'notes'> & { terms?: string | null; notes?: string | null; validUntil?: string; quotationId?: string },
+    input: Omit<DocumentInput, 'terms' | 'notes'> & {
+      terms?: string | null;
+      notes?: string | null;
+      validUntil?: string;
+      quotationId?: string;
+    },
   ) {
     const built = await this.builder.build(tx, ctx.organizationId, input);
     const proforma = await tx.proformaInvoice.create({
@@ -122,7 +144,12 @@ export class ProformaService {
       },
       include,
     });
-    await this.audit.record(tx, ctx, { action: 'proforma.created', entityType: 'proforma_invoice', entityId: proforma.id, after: proforma });
+    await this.audit.record(tx, ctx, {
+      action: 'proforma.created',
+      entityType: 'proforma_invoice',
+      entityId: proforma.id,
+      after: proforma,
+    });
     return proforma;
   }
 
@@ -132,7 +159,8 @@ export class ProformaService {
       this.assertStatus(before, ['draft'], 'Only draft proforma invoices can be edited');
       const built = await this.builder.build(tx, ctx.organizationId, {
         customerId: body.customerId ?? before.customerId,
-        placeOfSupplyState: body.placeOfSupplyState ?? (body.customerId ? undefined : before.placeOfSupplyState),
+        placeOfSupplyState:
+          body.placeOfSupplyState ?? (body.customerId ? undefined : before.placeOfSupplyState),
         items: body.items ?? inputsFromItems(before.items),
         overallDiscountType: body.overallDiscountType ?? before.overallDiscountType,
         overallDiscountValue: body.overallDiscountValue ?? before.overallDiscountValue.toString(),
@@ -149,7 +177,13 @@ export class ProformaService {
         },
         include,
       });
-      await this.audit.record(tx, ctx, { action: 'proforma.updated', entityType: 'proforma_invoice', entityId: id, before, after });
+      await this.audit.record(tx, ctx, {
+        action: 'proforma.updated',
+        entityType: 'proforma_invoice',
+        entityId: id,
+        before,
+        after,
+      });
       return after;
     });
   }
@@ -159,7 +193,12 @@ export class ProformaService {
       const before = await this.find(tx, ctx, id);
       this.assertStatus(before, ['draft'], 'Only draft proforma invoices can be deleted');
       await tx.proformaInvoice.delete({ where: { id } });
-      await this.audit.record(tx, ctx, { action: 'proforma.deleted', entityType: 'proforma_invoice', entityId: id, before });
+      await this.audit.record(tx, ctx, {
+        action: 'proforma.deleted',
+        entityType: 'proforma_invoice',
+        entityId: id,
+        before,
+      });
     });
   }
 
@@ -198,7 +237,13 @@ export class ProformaService {
         },
         include,
       });
-      await this.audit.record(tx, ctx, { action: 'proforma.issued', entityType: 'proforma_invoice', entityId: id, before, after });
+      await this.audit.record(tx, ctx, {
+        action: 'proforma.issued',
+        entityType: 'proforma_invoice',
+        entityId: id,
+        before,
+        after,
+      });
       return after;
     });
   }
@@ -207,16 +252,29 @@ export class ProformaService {
     return this.db.run(ctx.organizationId, async (tx) => {
       await tx.$queryRaw`SELECT id FROM proforma_invoices WHERE id = ${id}::uuid FOR UPDATE`;
       const before = await this.find(tx, ctx, id);
-      this.assertStatus(before, ['draft', 'issued'], 'Only draft or issued proforma invoices can be cancelled');
+      this.assertStatus(
+        before,
+        ['draft', 'issued'],
+        'Only draft or issued proforma invoices can be cancelled',
+      );
       if (before.payments.length > 0) {
-        throw conflict('PROFORMA_HAS_PAYMENTS', 'Void the advance payments received against this proforma first');
+        throw conflict(
+          'PROFORMA_HAS_PAYMENTS',
+          'Void the advance payments received against this proforma first',
+        );
       }
       const after = await tx.proformaInvoice.update({
         where: { id },
         data: { status: 'cancelled', cancelledAt: new Date(), cancelReason: reason },
         include,
       });
-      await this.audit.record(tx, ctx, { action: 'proforma.cancelled', entityType: 'proforma_invoice', entityId: id, before, after });
+      await this.audit.record(tx, ctx, {
+        action: 'proforma.cancelled',
+        entityType: 'proforma_invoice',
+        entityId: id,
+        before,
+        after,
+      });
       return after;
     });
   }
@@ -233,7 +291,9 @@ export class ProformaService {
         select: { id: true },
       });
       if (existing) {
-        throw conflict('ALREADY_CONVERTED', 'A tax invoice already exists for this proforma', { taxInvoiceId: existing.id });
+        throw conflict('ALREADY_CONVERTED', 'A tax invoice already exists for this proforma', {
+          taxInvoiceId: existing.id,
+        });
       }
       return this.invoices.createDraft(tx, ctx, {
         customerId: proforma.customerId,
@@ -250,14 +310,21 @@ export class ProformaService {
   }
 
   private async find(tx: Tx, ctx: AuthContext, id: string) {
-    const proforma = await tx.proformaInvoice.findFirst({ where: { id, organizationId: ctx.organizationId }, include });
+    const proforma = await tx.proformaInvoice.findFirst({
+      where: { id, organizationId: ctx.organizationId },
+      include,
+    });
     if (!proforma) {
       throw notFound('Proforma invoice');
     }
     return proforma;
   }
 
-  private assertStatus(proforma: Pick<ProformaInvoice, 'status'>, allowed: ProformaInvoice['status'][], message: string) {
+  private assertStatus(
+    proforma: Pick<ProformaInvoice, 'status'>,
+    allowed: ProformaInvoice['status'][],
+    message: string,
+  ) {
     if (!allowed.includes(proforma.status)) {
       throw conflict('INVALID_STATUS', message, { status: proforma.status });
     }
@@ -295,7 +362,11 @@ export class ProformaController {
   @Patch(':id')
   @RequirePermission('proforma.manage')
   @ApiOperation({ summary: 'Edit a draft proforma invoice' })
-  update(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: IdParam, @Body({ schema: updateBody }) body: z.infer<typeof updateBody>) {
+  update(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: idParam }) params: IdParam,
+    @Body({ schema: updateBody }) body: z.infer<typeof updateBody>,
+  ) {
     return this.proformas.update(ctx, params.id, body);
   }
 
@@ -311,7 +382,11 @@ export class ProformaController {
   @RequirePermission('proforma.manage')
   @HttpCode(200)
   @ApiOperation({ summary: 'Issue: assigns the proforma number and freezes party and bank details' })
-  issue(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: IdParam, @Body({ schema: issueBody }) body: z.infer<typeof issueBody>) {
+  issue(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: idParam }) params: IdParam,
+    @Body({ schema: issueBody }) body: z.infer<typeof issueBody>,
+  ) {
     return this.proformas.issue(ctx, params.id, body);
   }
 
@@ -319,7 +394,11 @@ export class ProformaController {
   @RequirePermission('proforma.manage')
   @HttpCode(200)
   @ApiOperation({ summary: 'Cancel (blocked while advance payments are recorded against it)' })
-  cancel(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: IdParam, @Body({ schema: cancelBody }) body: z.infer<typeof cancelBody>) {
+  cancel(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: idParam }) params: IdParam,
+    @Body({ schema: cancelBody }) body: z.infer<typeof cancelBody>,
+  ) {
     return this.proformas.cancel(ctx, params.id, body.reason);
   }
 

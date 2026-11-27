@@ -40,12 +40,22 @@ export class ScopeService {
   }
 
   /** Prisma where-fragment restricting `field` (an owner/assignee column) to the caller's scope. */
-  async ownerWhere(tx: Tx, ctx: AuthContext, permission: PermissionKey, field: string): Promise<Record<string, unknown>> {
+  async ownerWhere(
+    tx: Tx,
+    ctx: AuthContext,
+    permission: PermissionKey,
+    field: string,
+  ): Promise<Record<string, unknown>> {
     const ids = await this.userIds(tx, ctx, permission);
     return ids === null ? {} : { [field]: { in: ids } };
   }
 
-  async canActOn(tx: Tx, ctx: AuthContext, permission: PermissionKey, userId: string | null): Promise<boolean> {
+  async canActOn(
+    tx: Tx,
+    ctx: AuthContext,
+    permission: PermissionKey,
+    userId: string | null,
+  ): Promise<boolean> {
     const ids = await this.userIds(tx, ctx, permission);
     return ids === null || (userId !== null && ids.includes(userId));
   }

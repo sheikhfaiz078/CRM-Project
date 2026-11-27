@@ -9,7 +9,13 @@ import { QrService } from './qr/qr.service';
 /** Leads, assignments, transfers, follow-ups and QR enquiry capture. */
 @Module({
   imports: [CatalogModule],
-  controllers: [LeadsController, LeadHistoryController, FollowUpsController, QrController, PublicQrController],
+  controllers: [
+    LeadsController,
+    LeadHistoryController,
+    FollowUpsController,
+    QrController,
+    PublicQrController,
+  ],
   providers: [LeadsService, FollowUpsService, QrService],
   exports: [LeadsService],
 })

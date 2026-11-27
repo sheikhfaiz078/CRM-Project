@@ -31,7 +31,10 @@ export class ProductsController {
   @Post('product-categories')
   @RequirePermission('product.manage')
   @ApiOperation({ summary: 'Create a category or subcategory' })
-  createCategory(@Ctx() ctx: AuthContext, @Body({ schema: categoryBody }) body: z.infer<typeof categoryBody>) {
+  createCategory(
+    @Ctx() ctx: AuthContext,
+    @Body({ schema: categoryBody }) body: z.infer<typeof categoryBody>,
+  ) {
     return this.products.createCategory(ctx, body);
   }
 
@@ -56,8 +59,14 @@ export class ProductsController {
 
   @Get('products')
   @RequirePermission('product.read')
-  @ApiOperation({ summary: 'Search products', description: 'purchasePrice is only included with product.cost.read.' })
-  list(@Ctx() ctx: AuthContext, @Query({ schema: listProductsQuery }) query: z.infer<typeof listProductsQuery>) {
+  @ApiOperation({
+    summary: 'Search products',
+    description: 'purchasePrice is only included with product.cost.read.',
+  })
+  list(
+    @Ctx() ctx: AuthContext,
+    @Query({ schema: listProductsQuery }) query: z.infer<typeof listProductsQuery>,
+  ) {
     return this.products.list(ctx, query);
   }
 
@@ -138,7 +147,10 @@ export class ProductsController {
   @RequirePermission('product.manage')
   @HttpCode(204)
   @ApiOperation({ summary: 'Remove one specification' })
-  async removeSpecification(@Ctx() ctx: AuthContext, @Param({ schema: specParams }) params: z.infer<typeof specParams>): Promise<void> {
+  async removeSpecification(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: specParams }) params: z.infer<typeof specParams>,
+  ): Promise<void> {
     await this.products.removeSpecification(ctx, params.id, params.specId);
   }
 }

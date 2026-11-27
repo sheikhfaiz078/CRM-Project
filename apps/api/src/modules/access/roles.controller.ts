@@ -46,7 +46,11 @@ export class RolesService {
 
   list(ctx: AuthContext) {
     return this.db.run(ctx.organizationId, (tx) =>
-      tx.role.findMany({ where: { organizationId: ctx.organizationId }, include: roleInclude, orderBy: { name: 'asc' } }),
+      tx.role.findMany({
+        where: { organizationId: ctx.organizationId },
+        include: roleInclude,
+        orderBy: { name: 'asc' },
+      }),
     );
   }
 
@@ -58,7 +62,11 @@ export class RolesService {
     const grants = this.validateGrants(body.permissions);
     return this.db.run(ctx.organizationId, async (tx) => {
       let key = slug(body.name);
-      if (await tx.role.findUnique({ where: { organizationId_key: { organizationId: ctx.organizationId, key } } })) {
+      if (
+        await tx.role.findUnique({
+          where: { organizationId_key: { organizationId: ctx.organizationId, key } },
+        })
+      ) {
         key = `${key}_${Date.now().toString(36)}`;
       }
       const role = await tx.role.create({
@@ -68,12 +76,21 @@ export class RolesService {
           name: body.name,
           description: body.description,
           permissions: {
-            create: grants.map((g) => ({ organizationId: ctx.organizationId, permissionKey: g.permission, scope: g.scope })),
+            create: grants.map((g) => ({
+              organizationId: ctx.organizationId,
+              permissionKey: g.permission,
+              scope: g.scope,
+            })),
           },
         },
         include: roleInclude,
       });
-      await this.audit.record(tx, ctx, { action: 'role.created', entityType: 'role', entityId: role.id, after: role });
+      await this.audit.record(tx, ctx, {
+        action: 'role.created',
+        entityType: 'role',
+        entityId: role.id,
+        after: role,
+      });
       return role;
     });
   }
@@ -83,12 +100,20 @@ export class RolesService {
     return this.db.run(ctx.organizationId, async (tx) => {
       const before = await this.find(tx, ctx, id);
       if (before.key === 'admin') {
-        throw unprocessable('SYSTEM_ROLE_LOCKED', 'The Administrator role always has every permission and cannot be edited');
+        throw unprocessable(
+          'SYSTEM_ROLE_LOCKED',
+          'The Administrator role always has every permission and cannot be edited',
+        );
       }
       if (grants) {
         await tx.rolePermission.deleteMany({ where: { roleId: id } });
         await tx.rolePermission.createMany({
-          data: grants.map((g) => ({ organizationId: ctx.organizationId, roleId: id, permissionKey: g.permission, scope: g.scope })),
+          data: grants.map((g) => ({
+            organizationId: ctx.organizationId,
+            roleId: id,
+            permissionKey: g.permission,
+            scope: g.scope,
+          })),
         });
       }
       const after = await tx.role.update({
@@ -96,7 +121,13 @@ export class RolesService {
         data: { name: body.name, description: body.description },
         include: roleInclude,
       });
-      await this.audit.record(tx, ctx, { action: 'role.updated', entityType: 'role', entityId: id, before, after });
+      await this.audit.record(tx, ctx, {
+        action: 'role.updated',
+        entityType: 'role',
+        entityId: id,
+        before,
+        after,
+      });
       return after;
     });
   }
@@ -111,12 +142,20 @@ export class RolesService {
         throw conflict('ROLE_IN_USE', 'Remove this role from all users before deleting it');
       }
       await tx.role.delete({ where: { id } });
-      await this.audit.record(tx, ctx, { action: 'role.deleted', entityType: 'role', entityId: id, before: role });
+      await this.audit.record(tx, ctx, {
+        action: 'role.deleted',
+        entityType: 'role',
+        entityId: id,
+        before: role,
+      });
     });
   }
 
   private async find(tx: Tx, ctx: AuthContext, id: string) {
-    const role = await tx.role.findFirst({ where: { id, organizationId: ctx.organizationId }, include: roleInclude });
+    const role = await tx.role.findFirst({
+      where: { id, organizationId: ctx.organizationId },
+      include: roleInclude,
+    });
     if (!role) {
       throw notFound('Role');
     }
@@ -188,7 +227,10 @@ export class RolesController {
   @RequirePermission('role.manage')
   @HttpCode(204)
   @ApiOperation({ summary: 'Delete a custom role that nobody holds' })
-  async remove(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: z.infer<typeof idParam>): Promise<void> {
+  async remove(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: idParam }) params: z.infer<typeof idParam>,
+  ): Promise<void> {
     await this.roles.remove(ctx, params.id);
   }
 }

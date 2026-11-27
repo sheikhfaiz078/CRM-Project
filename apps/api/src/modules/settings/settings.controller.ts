@@ -9,7 +9,12 @@ import { SystemDb, TenantDb } from '../../prisma/tenant-db.service';
 import { Ctx, Member, RequirePermission } from '../access/access.decorators';
 import { AuditService } from '../core/audit.service';
 
-const prefix = (max: number) => z.string().trim().toUpperCase().regex(new RegExp(`^[A-Z0-9]{1,${max}}$`), `1-${max} letters or digits`);
+const prefix = (max: number) =>
+  z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(new RegExp(`^[A-Z0-9]{1,${max}}$`), `1-${max} letters or digits`);
 
 export const companySettingsBody = z
   .object({
@@ -21,16 +26,25 @@ export const companySettingsBody = z
     addressLine1: optionalText(200),
     addressLine2: optionalText(200),
     city: optionalText(100),
-    pincode: z.string().regex(/^\d{6}$/, 'must be a 6-digit PIN code').nullable(),
+    pincode: z
+      .string()
+      .regex(/^\d{6}$/, 'must be a 6-digit PIN code')
+      .nullable(),
     phone: optionalText(20),
     email: email.nullable(),
     website: optionalText(200),
     bankName: optionalText(120),
     bankAccountName: optionalText(120),
-    bankAccountNumber: z.string().regex(/^\d{6,18}$/, 'must be 6-18 digits').nullable(),
+    bankAccountNumber: z
+      .string()
+      .regex(/^\d{6,18}$/, 'must be 6-18 digits')
+      .nullable(),
     bankIfsc: ifsc.nullable(),
     bankBranch: optionalText(120),
-    upiId: z.string().regex(/^[\w.-]{2,256}@[a-zA-Z]{2,64}$/, 'is not a valid UPI id').nullable(),
+    upiId: z
+      .string()
+      .regex(/^[\w.-]{2,256}@[a-zA-Z]{2,64}$/, 'is not a valid UPI id')
+      .nullable(),
     leadPrefix: prefix(10),
     quotationPrefix: prefix(10),
     proformaPrefix: prefix(10),
@@ -76,7 +90,9 @@ export class SettingsService {
 
   updateCompany(ctx: AuthContext, body: z.infer<typeof companySettingsBody>) {
     return this.db.run(ctx.organizationId, async (tx) => {
-      const before = await tx.companySettings.findUniqueOrThrow({ where: { organizationId: ctx.organizationId } });
+      const before = await tx.companySettings.findUniqueOrThrow({
+        where: { organizationId: ctx.organizationId },
+      });
       const merged = { ...before, ...body };
       // The GSTIN embeds the state code and PAN; keep them consistent.
       if (merged.gstin) {
@@ -91,9 +107,14 @@ export class SettingsService {
         merged.pan = parts.pan;
       }
       if (body.fyStartMonth !== undefined && body.fyStartMonth !== before.fyStartMonth) {
-        const issued = await tx.taxInvoice.count({ where: { organizationId: ctx.organizationId, status: { not: 'draft' } } });
+        const issued = await tx.taxInvoice.count({
+          where: { organizationId: ctx.organizationId, status: { not: 'draft' } },
+        });
         if (issued > 0) {
-          throw unprocessable('FINANCIAL_YEAR_LOCKED', 'The financial year cannot change after invoices have been issued');
+          throw unprocessable(
+            'FINANCIAL_YEAR_LOCKED',
+            'The financial year cannot change after invoices have been issued',
+          );
         }
       }
       const { organizationId: _org, createdAt: _created, updatedAt: _updated, ...data } = merged;
@@ -131,7 +152,13 @@ export class SettingsService {
       select: { id: true, name: true, slug: true, timezone: true, status: true, createdAt: true },
     });
     await this.db.run(ctx.organizationId, (tx) =>
-      this.audit.record(tx, ctx, { action: 'organization.updated', entityType: 'organization', entityId: ctx.organizationId, before, after }),
+      this.audit.record(tx, ctx, {
+        action: 'organization.updated',
+        entityType: 'organization',
+        entityId: ctx.organizationId,
+        before,
+        after,
+      }),
     );
     return after;
   }
@@ -152,7 +179,10 @@ export class SettingsController {
   @Patch('organization')
   @RequirePermission('settings.update')
   @ApiOperation({ summary: 'Rename the organisation or change its time zone' })
-  updateOrganization(@Ctx() ctx: AuthContext, @Body({ schema: organizationBody }) body: z.infer<typeof organizationBody>) {
+  updateOrganization(
+    @Ctx() ctx: AuthContext,
+    @Body({ schema: organizationBody }) body: z.infer<typeof organizationBody>,
+  ) {
     return this.settings.updateOrganization(ctx, body);
   }
 
@@ -167,9 +197,13 @@ export class SettingsController {
   @RequirePermission('settings.update')
   @ApiOperation({
     summary: 'Update company settings',
-    description: 'State code and PAN are derived from the GSTIN. The financial year start month is locked once invoices exist.',
+    description:
+      'State code and PAN are derived from the GSTIN. The financial year start month is locked once invoices exist.',
   })
-  updateCompany(@Ctx() ctx: AuthContext, @Body({ schema: companySettingsBody }) body: z.infer<typeof companySettingsBody>) {
+  updateCompany(
+    @Ctx() ctx: AuthContext,
+    @Body({ schema: companySettingsBody }) body: z.infer<typeof companySettingsBody>,
+  ) {
     return this.settings.updateCompany(ctx, body);
   }
 }

@@ -22,7 +22,7 @@ export interface SystemActor {
 }
 
 const json = (value: unknown) =>
-  value === undefined ? undefined : (auditJson(value) as Prisma.InputJsonValue | null) ?? Prisma.DbNull;
+  value === undefined ? undefined : ((auditJson(value) as Prisma.InputJsonValue | null) ?? Prisma.DbNull);
 
 /**
  * Append-only audit trail. Always called with the same transaction as the change, so an audit

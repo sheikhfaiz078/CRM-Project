@@ -127,7 +127,8 @@ export function calculateGst(input: GstInput): GstResult {
     const price = toUnits(line.unitPrice, 2);
     const rate = toUnits(line.gstRate, 2);
     const cess = toUnits(line.cessRate, 2);
-    if (quantityMilli <= 0n) throw new GstInputError('Quantity must be greater than zero', `${path}.quantity`);
+    if (quantityMilli <= 0n)
+      throw new GstInputError('Quantity must be greater than zero', `${path}.quantity`);
     if (rate > 10_000n) throw new GstInputError('GST rate cannot exceed 100%', `${path}.gstRate`);
     if (cess > 10_000n) throw new GstInputError('Cess rate cannot exceed 100%', `${path}.cessRate`);
 
@@ -135,12 +136,15 @@ export function calculateGst(input: GstInput): GstResult {
     let discount = 0n;
     const discountValue = toUnits(line.discountValue, 2);
     if (line.itemType === 'charge') {
-      if (discountValue > 0n) throw new GstInputError('Charges cannot be discounted', `${path}.discountValue`);
+      if (discountValue > 0n)
+        throw new GstInputError('Charges cannot be discounted', `${path}.discountValue`);
     } else if (line.discountType === 'percent') {
-      if (discountValue > 10_000n) throw new GstInputError('Discount cannot exceed 100%', `${path}.discountValue`);
+      if (discountValue > 10_000n)
+        throw new GstInputError('Discount cannot exceed 100%', `${path}.discountValue`);
       discount = divRound(gross * discountValue, 10_000n);
     } else {
-      if (discountValue > gross) throw new GstInputError('Discount cannot exceed the line amount', `${path}.discountValue`);
+      if (discountValue > gross)
+        throw new GstInputError('Discount cannot exceed the line amount', `${path}.discountValue`);
       discount = discountValue;
     }
     return { line, gross, discount, net: gross - discount, allocated: 0n };
@@ -156,10 +160,12 @@ export function calculateGst(input: GstInput): GstResult {
     }
     let overall: bigint;
     if (input.overallDiscountType === 'percent') {
-      if (overallValue > 10_000n) throw new GstInputError('Discount cannot exceed 100%', 'overallDiscountValue');
+      if (overallValue > 10_000n)
+        throw new GstInputError('Discount cannot exceed 100%', 'overallDiscountValue');
       overall = divRound(base * overallValue, 10_000n);
     } else {
-      if (overallValue > base) throw new GstInputError('Discount cannot exceed the product total', 'overallDiscountValue');
+      if (overallValue > base)
+        throw new GstInputError('Discount cannot exceed the product total', 'overallDiscountValue');
       overall = overallValue;
     }
     let remaining = overall;
@@ -170,7 +176,16 @@ export function calculateGst(input: GstInput): GstResult {
     });
   }
 
-  const totals = { subtotal: 0n, discount: 0n, charges: 0n, taxable: 0n, cgst: 0n, sgst: 0n, igst: 0n, cess: 0n };
+  const totals = {
+    subtotal: 0n,
+    discount: 0n,
+    charges: 0n,
+    taxable: 0n,
+    cgst: 0n,
+    sgst: 0n,
+    igst: 0n,
+    cess: 0n,
+  };
   const lines = work.map((w) => {
     const taxable = w.net - w.allocated;
     const rate = toUnits(w.line.gstRate, 2);
@@ -232,8 +247,26 @@ export function calculateGst(input: GstInput): GstResult {
 }
 
 const ONES = [
-  '', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve',
-  'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen',
+  '',
+  'One',
+  'Two',
+  'Three',
+  'Four',
+  'Five',
+  'Six',
+  'Seven',
+  'Eight',
+  'Nine',
+  'Ten',
+  'Eleven',
+  'Twelve',
+  'Thirteen',
+  'Fourteen',
+  'Fifteen',
+  'Sixteen',
+  'Seventeen',
+  'Eighteen',
+  'Nineteen',
 ];
 const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
 

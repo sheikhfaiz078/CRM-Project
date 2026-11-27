@@ -28,7 +28,10 @@ export class QrController {
   @Get('qr-campaigns')
   @RequirePermission('qr.read')
   @ApiOperation({ summary: 'List campaigns with scan, submission and lead counts' })
-  list(@Ctx() ctx: AuthContext, @Query({ schema: listCampaignsQuery }) query: z.infer<typeof listCampaignsQuery>) {
+  list(
+    @Ctx() ctx: AuthContext,
+    @Query({ schema: listCampaignsQuery }) query: z.infer<typeof listCampaignsQuery>,
+  ) {
     return this.qr.listCampaigns(ctx, query);
   }
 
@@ -49,7 +52,11 @@ export class QrController {
   @Patch('qr-campaigns/:id')
   @RequirePermission('qr.manage')
   @ApiOperation({ summary: 'Update a campaign (dates, status)' })
-  update(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: IdParam, @Body({ schema: updateCampaignBody }) body: z.infer<typeof updateCampaignBody>) {
+  update(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: idParam }) params: IdParam,
+    @Body({ schema: updateCampaignBody }) body: z.infer<typeof updateCampaignBody>,
+  ) {
     return this.qr.updateCampaign(ctx, params.id, body);
   }
 
@@ -72,9 +79,14 @@ export class QrController {
   @RequirePermission('qr.manage')
   @ApiOperation({
     summary: 'Create a QR code',
-    description: 'assignmentMode: manual (an admin assigns), fixed (always fixedAssigneeId) or round_robin (members with lead.receive).',
+    description:
+      'assignmentMode: manual (an admin assigns), fixed (always fixedAssigneeId) or round_robin (members with lead.receive).',
   })
-  createCode(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: IdParam, @Body({ schema: codeBody }) body: z.infer<typeof codeBody>) {
+  createCode(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: idParam }) params: IdParam,
+    @Body({ schema: codeBody }) body: z.infer<typeof codeBody>,
+  ) {
     return this.qr.createCode(ctx, params.id, body);
   }
 
@@ -117,7 +129,10 @@ export class QrController {
   @Get('qr-submissions')
   @RequirePermission('qr.read')
   @ApiOperation({ summary: 'Every enquiry form submission, including repeat submissions' })
-  submissions(@Ctx() ctx: AuthContext, @Query({ schema: listSubmissionsQuery }) query: z.infer<typeof listSubmissionsQuery>) {
+  submissions(
+    @Ctx() ctx: AuthContext,
+    @Query({ schema: listSubmissionsQuery }) query: z.infer<typeof listSubmissionsQuery>,
+  ) {
     return this.qr.listSubmissions(ctx, query);
   }
 }

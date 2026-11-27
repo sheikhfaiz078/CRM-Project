@@ -1,7 +1,17 @@
 import { z } from 'zod';
 import { phoneE164 } from '../../common/india';
 import { pagination, sortParam } from '../../common/pagination';
-import { email, isoDate, money, optionalText, quantity, queryBoolean, queryList, stateCode, text } from '../../common/schemas';
+import {
+  email,
+  isoDate,
+  money,
+  optionalText,
+  quantity,
+  queryBoolean,
+  queryList,
+  stateCode,
+  text,
+} from '../../common/schemas';
 
 export const LEAD_STATUSES = [
   'new',
@@ -36,8 +46,14 @@ const leadFields = z.object({
 export const createLeadBody = leadFields
   .extend({
     source: z.enum(MANUAL_SOURCES).default('manual'),
-    assignedToId: z.uuid().nullish().describe('Requires lead.assign; defaults to yourself if you can receive leads'),
-    allowDuplicate: z.boolean().default(false).describe('Create even if an open lead has the same mobile or e-mail'),
+    assignedToId: z
+      .uuid()
+      .nullish()
+      .describe('Requires lead.assign; defaults to yourself if you can receive leads'),
+    allowDuplicate: z
+      .boolean()
+      .default(false)
+      .describe('Create even if an open lead has the same mobile or e-mail'),
   })
   .refine((body) => body.mobile || body.email, { message: 'mobile or email is required', path: ['mobile'] });
 
@@ -58,7 +74,10 @@ export const listLeadsQuery = z.object({
   createdFrom: isoDate.optional(),
   createdTo: isoDate.optional().describe('Inclusive'),
   followUpDueBefore: z.iso.datetime({ offset: true }).optional(),
-  sort: sortParam(['createdAt', 'updatedAt', 'leadNumber', 'contactName', 'priority', 'status', 'nextFollowUpAt'], '-createdAt'),
+  sort: sortParam(
+    ['createdAt', 'updatedAt', 'leadNumber', 'contactName', 'priority', 'status', 'nextFollowUpAt'],
+    '-createdAt',
+  ),
 });
 
 export const statusBody = z

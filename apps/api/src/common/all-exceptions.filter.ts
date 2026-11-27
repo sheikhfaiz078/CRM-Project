@@ -1,4 +1,11 @@
-import { HttpException, HttpStatus, Logger, type ArgumentsHost, type ExceptionFilter, Catch } from '@nestjs/common';
+import {
+  HttpException,
+  HttpStatus,
+  Logger,
+  type ArgumentsHost,
+  type ExceptionFilter,
+  Catch,
+} from '@nestjs/common';
 import { Prisma } from '@crm/db';
 import type { Request, Response } from 'express';
 import { AppError } from './errors';
@@ -24,7 +31,9 @@ const STATUS_CODES: Record<number, string> = {
 };
 
 function isHealthBody(value: unknown): boolean {
-  return typeof value === 'object' && value !== null && 'status' in value && 'details' in value && 'info' in value;
+  return (
+    typeof value === 'object' && value !== null && 'status' in value && 'details' in value && 'info' in value
+  );
 }
 
 /**
@@ -81,7 +90,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
     if (prisma) {
       return prisma;
     }
-    return { statusCode: HttpStatus.INTERNAL_SERVER_ERROR, error: 'INTERNAL_ERROR', message: 'Something went wrong' };
+    return {
+      statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
+      error: 'INTERNAL_ERROR',
+      message: 'Something went wrong',
+    };
   }
 
   private fromPrisma(exception: unknown): ErrorBody | undefined {
@@ -99,7 +112,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
         case 'P2025':
           return { statusCode: 404, error: 'NOT_FOUND', message: 'Record not found' };
         case 'P2003':
-          return { statusCode: 422, error: 'INVALID_REFERENCE', message: 'A referenced record does not exist' };
+          return {
+            statusCode: 422,
+            error: 'INVALID_REFERENCE',
+            message: 'A referenced record does not exist',
+          };
         case 'P2034':
           return {
             statusCode: 409,

@@ -39,7 +39,10 @@ describe('Customers and products', () => {
           mobile: '98450 12345',
           email: 'Purchase@BGE.example',
           gstin,
-          contacts: [{ name: 'Ravi', mobile: '9845000001' }, { name: 'Asha', isPrimary: true }],
+          contacts: [
+            { name: 'Ravi', mobile: '9845000001' },
+            { name: 'Asha', isPrimary: true },
+          ],
           addresses: [
             { type: 'billing', line1: '12 MG Road', city: 'Bengaluru', stateCode: '29', pincode: '560001' },
             { type: 'shipping', line1: 'Warehouse 4', city: 'Hosur', stateCode: '33' },
@@ -66,7 +69,10 @@ describe('Customers and products', () => {
         .set(executive.headers)
         .send({ name: 'Same phone', mobile: '+91 98450 12345' })
         .expect(409);
-      expect(duplicate.body).toMatchObject({ error: 'DUPLICATE_CUSTOMER', details: { customerId, matchedOn: 'mobile' } });
+      expect(duplicate.body).toMatchObject({
+        error: 'DUPLICATE_CUSTOMER',
+        details: { customerId, matchedOn: 'mobile' },
+      });
       await ctx
         .http()
         .post('/api/v1/customers')
@@ -93,7 +99,11 @@ describe('Customers and products', () => {
     });
 
     it('searches, paginates and sorts', async () => {
-      const response = await ctx.http().get('/api/v1/customers?q=bangalore&sort=-createdAt').set(executive.headers).expect(200);
+      const response = await ctx
+        .http()
+        .get('/api/v1/customers?q=bangalore&sort=-createdAt')
+        .set(executive.headers)
+        .expect(200);
       expect(response.body.data).toHaveLength(1);
       await ctx.http().get('/api/v1/customers?sort=password').set(executive.headers).expect(400);
     });
@@ -105,15 +115,30 @@ describe('Customers and products', () => {
         .set(executive.headers)
         .send({ type: 'billing', line1: 'New HQ', city: 'Mysuru', stateCode: '29', isDefault: true })
         .expect(201);
-      const customer = await ctx.http().get(`/api/v1/customers/${customerId}`).set(executive.headers).expect(200);
+      const customer = await ctx
+        .http()
+        .get(`/api/v1/customers/${customerId}`)
+        .set(executive.headers)
+        .expect(200);
       const billing = customer.body.addresses.filter((a: { type: string }) => a.type === 'billing');
-      expect(billing.filter((a: { isDefault: boolean }) => a.isDefault).map((a: { id: string }) => a.id)).toEqual([added.body.id]);
-      await ctx.http().delete(`/api/v1/customers/${customerId}/addresses/${added.body.id}`).set(executive.headers).expect(204);
+      expect(
+        billing.filter((a: { isDefault: boolean }) => a.isDefault).map((a: { id: string }) => a.id),
+      ).toEqual([added.body.id]);
+      await ctx
+        .http()
+        .delete(`/api/v1/customers/${customerId}/addresses/${added.body.id}`)
+        .set(executive.headers)
+        .expect(204);
     });
 
     it('keeps customers private to their organisation and requires permissions', async () => {
       await ctx.http().get(`/api/v1/customers/${customerId}`).set(other.admin.headers).expect(404);
-      await ctx.http().patch(`/api/v1/customers/${customerId}`).set(other.admin.headers).send({ name: 'Hijack' }).expect(404);
+      await ctx
+        .http()
+        .patch(`/api/v1/customers/${customerId}`)
+        .set(other.admin.headers)
+        .send({ name: 'Hijack' })
+        .expect(404);
       await ctx.http().delete(`/api/v1/customers/${customerId}`).set(executive.headers).expect(403);
       const list = await ctx.http().get('/api/v1/customers').set(other.admin.headers).expect(200);
       expect(list.body.meta.total).toBe(0);
@@ -125,7 +150,12 @@ describe('Customers and products', () => {
     let categoryId: string;
 
     it('creates categories and a product with specifications', async () => {
-      const parent = await ctx.http().post('/api/v1/product-categories').set(org.admin.headers).send({ name: 'Cardio' }).expect(201);
+      const parent = await ctx
+        .http()
+        .post('/api/v1/product-categories')
+        .set(org.admin.headers)
+        .send({ name: 'Cardio' })
+        .expect(201);
       const child = await ctx
         .http()
         .post('/api/v1/product-categories')
@@ -152,7 +182,11 @@ describe('Customers and products', () => {
         })
         .expect(201);
       productId = response.body.id;
-      expect(response.body).toMatchObject({ sellingPrice: '185000', purchasePrice: '120000.5', gstRate: '18' });
+      expect(response.body).toMatchObject({
+        sellingPrice: '185000',
+        purchasePrice: '120000.5',
+        gstRate: '18',
+      });
       expect(response.body.specifications).toHaveLength(2);
 
       await ctx
@@ -164,11 +198,19 @@ describe('Customers and products', () => {
     });
 
     it('hides the purchase price from roles without product.cost.read', async () => {
-      const asExecutive = await ctx.http().get(`/api/v1/products/${productId}`).set(executive.headers).expect(200);
+      const asExecutive = await ctx
+        .http()
+        .get(`/api/v1/products/${productId}`)
+        .set(executive.headers)
+        .expect(200);
       expect(asExecutive.body).not.toHaveProperty('purchasePrice');
       const list = await ctx.http().get('/api/v1/products?q=TM-').set(executive.headers).expect(200);
       expect(list.body.data[0]).not.toHaveProperty('purchasePrice');
-      const asAccounts = await ctx.http().get(`/api/v1/products/${productId}`).set(accounts.headers).expect(200);
+      const asAccounts = await ctx
+        .http()
+        .get(`/api/v1/products/${productId}`)
+        .set(accounts.headers)
+        .expect(200);
       expect(asAccounts.body.purchasePrice).toBe('120000.5');
     });
 
@@ -180,8 +222,18 @@ describe('Customers and products', () => {
         .send({ sku: 'TM-200', name: 'Copy', sellingPrice: 1, gstRate: 18 })
         .expect(409);
       expect(duplicate.body.error).toBe('DUPLICATE_SKU');
-      await ctx.http().post('/api/v1/products').set(org.admin.headers).send({ sku: 'X', name: 'X', sellingPrice: 1, gstRate: 45 }).expect(400);
-      await ctx.http().post('/api/v1/products').set(executive.headers).send({ sku: 'Y', name: 'Y', sellingPrice: 1, gstRate: 5 }).expect(403);
+      await ctx
+        .http()
+        .post('/api/v1/products')
+        .set(org.admin.headers)
+        .send({ sku: 'X', name: 'X', sellingPrice: 1, gstRate: 45 })
+        .expect(400);
+      await ctx
+        .http()
+        .post('/api/v1/products')
+        .set(executive.headers)
+        .send({ sku: 'Y', name: 'Y', sellingPrice: 1, gstRate: 5 })
+        .expect(403);
     });
 
     it('replaces and edits specifications', async () => {
@@ -203,12 +255,19 @@ describe('Customers and products', () => {
         .http()
         .put(`/api/v1/products/${productId}/specifications`)
         .set(org.admin.headers)
-        .send([{ attribute: 'A', value: '1' }, { attribute: 'a', value: '2' }])
+        .send([
+          { attribute: 'A', value: '1' },
+          { attribute: 'a', value: '2' },
+        ])
         .expect(422);
     });
 
     it('filters by price and category and isolates organisations', async () => {
-      const cheap = await ctx.http().get(`/api/v1/products?maxPrice=1000&categoryId=${categoryId}`).set(executive.headers).expect(200);
+      const cheap = await ctx
+        .http()
+        .get(`/api/v1/products?maxPrice=1000&categoryId=${categoryId}`)
+        .set(executive.headers)
+        .expect(200);
       expect(cheap.body.meta.total).toBe(0);
       await ctx.http().get(`/api/v1/products/${productId}`).set(other.admin.headers).expect(404);
       await ctx.http().delete(`/api/v1/product-categories/${categoryId}`).set(org.admin.headers).expect(409);

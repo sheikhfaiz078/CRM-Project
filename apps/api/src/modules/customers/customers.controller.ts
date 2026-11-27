@@ -25,7 +25,10 @@ export class CustomersController {
   @Get()
   @RequirePermission('customer.read')
   @ApiOperation({ summary: 'Search customers' })
-  list(@Ctx() ctx: AuthContext, @Query({ schema: listCustomersQuery }) query: z.infer<typeof listCustomersQuery>) {
+  list(
+    @Ctx() ctx: AuthContext,
+    @Query({ schema: listCustomersQuery }) query: z.infer<typeof listCustomersQuery>,
+  ) {
     return this.customers.list(ctx, query);
   }
 
@@ -37,7 +40,10 @@ export class CustomersController {
       'Phone numbers are normalised to E.164. GSTIN is validated (check digit) and sets the state code and PAN. ' +
       'Returns 409 DUPLICATE_CUSTOMER when the mobile, e-mail or GSTIN already exists, unless allowDuplicate is true.',
   })
-  create(@Ctx() ctx: AuthContext, @Body({ schema: createCustomerBody }) body: z.infer<typeof createCustomerBody>) {
+  create(
+    @Ctx() ctx: AuthContext,
+    @Body({ schema: createCustomerBody }) body: z.infer<typeof createCustomerBody>,
+  ) {
     return this.customers.create(ctx, body);
   }
 
@@ -77,7 +83,11 @@ export class CustomersController {
   @Post(':id/contacts')
   @RequirePermission('customer.update')
   @ApiOperation({ summary: 'Add a contact person' })
-  addContact(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: IdParam, @Body({ schema: contactBody }) body: z.infer<typeof contactBody>) {
+  addContact(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: idParam }) params: IdParam,
+    @Body({ schema: contactBody }) body: z.infer<typeof contactBody>,
+  ) {
     return this.customers.addContact(ctx, params.id, body);
   }
 
@@ -96,14 +106,21 @@ export class CustomersController {
   @RequirePermission('customer.update')
   @HttpCode(204)
   @ApiOperation({ summary: 'Remove a contact person' })
-  async removeContact(@Ctx() ctx: AuthContext, @Param({ schema: contactParams }) params: z.infer<typeof contactParams>): Promise<void> {
+  async removeContact(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: contactParams }) params: z.infer<typeof contactParams>,
+  ): Promise<void> {
     await this.customers.removeContact(ctx, params.id, params.contactId);
   }
 
   @Post(':id/addresses')
   @RequirePermission('customer.update')
   @ApiOperation({ summary: 'Add a billing or shipping address' })
-  addAddress(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: IdParam, @Body({ schema: addressBody }) body: z.infer<typeof addressBody>) {
+  addAddress(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: idParam }) params: IdParam,
+    @Body({ schema: addressBody }) body: z.infer<typeof addressBody>,
+  ) {
     return this.customers.addAddress(ctx, params.id, body);
   }
 
@@ -122,7 +139,10 @@ export class CustomersController {
   @RequirePermission('customer.update')
   @HttpCode(204)
   @ApiOperation({ summary: 'Remove an address' })
-  async removeAddress(@Ctx() ctx: AuthContext, @Param({ schema: addressParams }) params: z.infer<typeof addressParams>): Promise<void> {
+  async removeAddress(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: addressParams }) params: z.infer<typeof addressParams>,
+  ): Promise<void> {
     await this.customers.removeAddress(ctx, params.id, params.addressId);
   }
 }

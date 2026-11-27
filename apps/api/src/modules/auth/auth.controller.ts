@@ -117,7 +117,10 @@ export class AuthController {
   @Patch('me')
   @SignedIn()
   @ApiOperation({ summary: 'Update your own name or mobile number' })
-  async updateProfile(@Identity() identity: UserIdentity, @Body({ schema: profileBody }) body: z.infer<typeof profileBody>) {
+  async updateProfile(
+    @Identity() identity: UserIdentity,
+    @Body({ schema: profileBody }) body: z.infer<typeof profileBody>,
+  ) {
     return this.system.client.user.update({
       where: { id: identity.userId },
       data: { name: body.name, mobile: body.mobile },
@@ -141,7 +144,10 @@ export class AuthController {
     }
     const invited = await users.findUnique({ where: { email } });
     if (!invited) {
-      throw forbidden('No CRM account exists for this e-mail. Ask an administrator to invite you.', 'ACCOUNT_NOT_LINKED');
+      throw forbidden(
+        'No CRM account exists for this e-mail. Ask an administrator to invite you.',
+        'ACCOUNT_NOT_LINKED',
+      );
     }
     if (invited.status === 'disabled') {
       throw forbidden('Your account is disabled', 'ACCOUNT_DISABLED');

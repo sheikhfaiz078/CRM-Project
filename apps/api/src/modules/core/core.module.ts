@@ -39,6 +39,14 @@ class PermissionCatalogSync implements OnApplicationBootstrap {
     AccessGuard,
     PermissionCatalogSync,
   ],
-  exports: [AuditService, Notifier, NumberingService, ScopeService, SessionService, TokenVerifier, AccessGuard],
+  exports: [
+    AuditService,
+    Notifier,
+    NumberingService,
+    ScopeService,
+    SessionService,
+    TokenVerifier,
+    AccessGuard,
+  ],
 })
 export class CoreModule {}

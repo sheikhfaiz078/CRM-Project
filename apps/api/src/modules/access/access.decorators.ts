@@ -22,9 +22,20 @@ const ORG_HEADER = ApiHeader({
 });
 
 const COMMON_ERRORS = [
+  ApiResponse({ status: '2XX', description: 'Success' }),
   ApiResponse({ status: 400, description: 'Validation failed (`VALIDATION_FAILED`)' }),
   ApiResponse({ status: 401, description: 'Missing, invalid or expired access token' }),
   ApiResponse({ status: 429, description: 'Too many requests' }),
+];
+
+/** Errors any organisation endpoint can return. */
+const MEMBER_ERRORS = [
+  ApiResponse({ status: 404, description: 'Not found, or belongs to another organisation (`NOT_FOUND`)' }),
+  ApiResponse({
+    status: 409,
+    description: 'Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`',
+  }),
+  ApiResponse({ status: 422, description: 'Business rule not met; `error` names the rule' }),
 ];
 
 /** No sign-in required (public QR form, webhooks, health). */
@@ -32,7 +43,11 @@ export const Public = () => SetMetadata(ACCESS_POLICY, { kind: 'public' } satisf
 
 /** Any signed-in user with a CRM account. */
 export const SignedIn = () =>
-  applyDecorators(SetMetadata(ACCESS_POLICY, { kind: 'user' } satisfies AccessPolicy), ApiBearerAuth(), ...COMMON_ERRORS);
+  applyDecorators(
+    SetMetadata(ACCESS_POLICY, { kind: 'user' } satisfies AccessPolicy),
+    ApiBearerAuth(),
+    ...COMMON_ERRORS,
+  );
 
 /** Any active member of the organisation. */
 export const Member = () =>
@@ -41,6 +56,7 @@ export const Member = () =>
     ApiBearerAuth(),
     ORG_HEADER,
     ...COMMON_ERRORS,
+    ...MEMBER_ERRORS,
     ApiResponse({ status: 403, description: 'Not a member of the organisation' }),
   );
 
@@ -51,6 +67,7 @@ export const RequirePermission = (permission: PermissionKey) =>
     ApiBearerAuth(),
     ORG_HEADER,
     ...COMMON_ERRORS,
+    ...MEMBER_ERRORS,
     ApiResponse({ status: 403, description: `Requires the \`${permission}\` permission` }),
   );
 

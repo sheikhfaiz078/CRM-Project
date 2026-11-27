@@ -1,4 +1,12 @@
-import { amountInWords, calculateGst, GstInputError, paiseToString, supplyTypeFor, toUnits, type GstLineInput } from './gst';
+import {
+  amountInWords,
+  calculateGst,
+  GstInputError,
+  paiseToString,
+  supplyTypeFor,
+  toUnits,
+  type GstLineInput,
+} from './gst';
 
 const line = (overrides: Partial<GstLineInput> = {}): GstLineInput => ({
   itemType: 'product',
@@ -42,25 +50,45 @@ describe('GST engine', () => {
       cess: '0.00',
       lineTotal: '2360.00',
     });
-    expect(result.totals).toMatchObject({ taxableTotal: '2000.00', taxTotal: '360.00', grandTotal: '2360.00', roundOff: '0.00' });
+    expect(result.totals).toMatchObject({
+      taxableTotal: '2000.00',
+      taxTotal: '360.00',
+      grandTotal: '2360.00',
+      roundOff: '0.00',
+    });
   });
 
   it('charges 18% IGST between states', () => {
     const result = calc([line({ quantity: '2' })], { supplyType: 'inter' });
-    expect(result.totals).toMatchObject({ cgstTotal: '0.00', sgstTotal: '0.00', igstTotal: '360.00', grandTotal: '2360.00' });
+    expect(result.totals).toMatchObject({
+      cgstTotal: '0.00',
+      sgstTotal: '0.00',
+      igstTotal: '360.00',
+      grandTotal: '2360.00',
+    });
   });
 
   it('applies percentage and amount line discounts before tax', () => {
-    const result = calc([line({ discountValue: '10' }), line({ discountType: 'amount', discountValue: '250.50' })]);
+    const result = calc([
+      line({ discountValue: '10' }),
+      line({ discountType: 'amount', discountValue: '250.50' }),
+    ]);
     expect(result.lines.map((l) => l.taxableValue)).toEqual(['900.00', '749.50']);
-    expect(result.totals).toMatchObject({ subtotal: '2000.00', discountTotal: '350.50', taxableTotal: '1649.50' });
+    expect(result.totals).toMatchObject({
+      subtotal: '2000.00',
+      discountTotal: '350.50',
+      taxableTotal: '1649.50',
+    });
   });
 
   it('allocates an overall discount pro rata and gives the remainder to the last product line', () => {
-    const result = calc([line({ unitPrice: '100' }), line({ unitPrice: '200' }), line({ unitPrice: '0.01' })], {
-      overallDiscountType: 'amount',
-      overallDiscountValue: '100',
-    });
+    const result = calc(
+      [line({ unitPrice: '100' }), line({ unitPrice: '200' }), line({ unitPrice: '0.01' })],
+      {
+        overallDiscountType: 'amount',
+        overallDiscountValue: '100',
+      },
+    );
     const allocated = result.lines.map((l) => toUnits(l.discountAmount, 2));
     expect(allocated.reduce((a, b) => a + b, 0n)).toBe(10_000n);
     expect(result.totals.taxableTotal).toBe('200.01');
@@ -71,7 +99,11 @@ describe('GST engine', () => {
       overallDiscountType: 'percent',
       overallDiscountValue: '5',
     });
-    expect(result.totals).toMatchObject({ discountTotal: '100.00', taxableTotal: '1900.00', taxTotal: '342.00' });
+    expect(result.totals).toMatchObject({
+      discountTotal: '100.00',
+      taxableTotal: '1900.00',
+      taxTotal: '342.00',
+    });
   });
 
   it('taxes charge lines at their own rate without discounts', () => {
@@ -79,7 +111,12 @@ describe('GST engine', () => {
       overallDiscountType: 'percent',
       overallDiscountValue: '10',
     });
-    expect(result.totals).toMatchObject({ subtotal: '1000.00', discountTotal: '100.00', chargesTotal: '500.00', taxableTotal: '1400.00' });
+    expect(result.totals).toMatchObject({
+      subtotal: '1000.00',
+      discountTotal: '100.00',
+      chargesTotal: '500.00',
+      taxableTotal: '1400.00',
+    });
     expect(() => calc([line({ itemType: 'charge', discountValue: '5' })])).toThrow(GstInputError);
   });
 
@@ -107,8 +144,14 @@ describe('GST engine', () => {
   });
 
   it('adds compensation cess on the taxable value', () => {
-    const result = calc([line({ unitPrice: '10000', gstRate: '28', cessRate: '12' })], { supplyType: 'inter' });
-    expect(result.totals).toMatchObject({ igstTotal: '2800.00', cessTotal: '1200.00', grandTotal: '14000.00' });
+    const result = calc([line({ unitPrice: '10000', gstRate: '28', cessRate: '12' })], {
+      supplyType: 'inter',
+    });
+    expect(result.totals).toMatchObject({
+      igstTotal: '2800.00',
+      cessTotal: '1200.00',
+      grandTotal: '14000.00',
+    });
   });
 
   it('keeps zero-rated supplies at zero tax', () => {
@@ -117,9 +160,16 @@ describe('GST engine', () => {
   });
 
   it('never loses a paisa across many lines', () => {
-    const lines = Array.from({ length: 37 }, (_, i) => line({ unitPrice: `${(i * 7.31).toFixed(2)}`, quantity: '1.333' }));
-    const result = calc(lines, { overallDiscountType: 'percent', overallDiscountValue: '7.5', roundOff: false });
-    const sum = (key: 'taxableValue' | 'cgst') => result.lines.reduce((acc, l) => acc + toUnits(l[key], 2), 0n);
+    const lines = Array.from({ length: 37 }, (_, i) =>
+      line({ unitPrice: `${(i * 7.31).toFixed(2)}`, quantity: '1.333' }),
+    );
+    const result = calc(lines, {
+      overallDiscountType: 'percent',
+      overallDiscountValue: '7.5',
+      roundOff: false,
+    });
+    const sum = (key: 'taxableValue' | 'cgst') =>
+      result.lines.reduce((acc, l) => acc + toUnits(l[key], 2), 0n);
     expect(paiseToString(sum('taxableValue'))).toBe(result.totals.taxableTotal);
     expect(paiseToString(sum('cgst'))).toBe(result.totals.cgstTotal);
   });
@@ -141,7 +191,10 @@ describe('amount in words (Indian numbering)', () => {
     ['118', 'One Hundred Eighteen Rupees Only'],
     ['100000', 'One Lakh Rupees Only'],
     ['2360.50', 'Two Thousand Three Hundred Sixty Rupees and Fifty Paise Only'],
-    ['123456789.05', 'Twelve Crore Thirty Four Lakh Fifty Six Thousand Seven Hundred Eighty Nine Rupees and Five Paise Only'],
+    [
+      '123456789.05',
+      'Twelve Crore Thirty Four Lakh Fifty Six Thousand Seven Hundred Eighty Nine Rupees and Five Paise Only',
+    ],
   ])('%s → %s', (amount, expected) => {
     expect(amountInWords(amount)).toBe(expected);
   });

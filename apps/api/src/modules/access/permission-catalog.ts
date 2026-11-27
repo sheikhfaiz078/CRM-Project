@@ -10,9 +10,19 @@ import type { PermissionScope } from '@crm/db';
 export const PERMISSION_CATALOG = [
   // Administration
   { key: 'settings.read', module: 'settings', scoped: false, description: 'View company settings' },
-  { key: 'settings.update', module: 'settings', scoped: false, description: 'Change company, GST, bank and numbering settings' },
+  {
+    key: 'settings.update',
+    module: 'settings',
+    scoped: false,
+    description: 'Change company, GST, bank and numbering settings',
+  },
   { key: 'user.read', module: 'users', scoped: false, description: 'View users of the organisation' },
-  { key: 'user.manage', module: 'users', scoped: false, description: 'Invite users, change their roles, manager and status' },
+  {
+    key: 'user.manage',
+    module: 'users',
+    scoped: false,
+    description: 'Invite users, change their roles, manager and status',
+  },
   { key: 'role.read', module: 'roles', scoped: false, description: 'View roles and permissions' },
   { key: 'role.manage', module: 'roles', scoped: false, description: 'Create, edit and delete roles' },
   { key: 'audit.read', module: 'audit', scoped: false, description: 'View the audit log' },
@@ -25,43 +35,103 @@ export const PERMISSION_CATALOG = [
   { key: 'lead.delete', module: 'leads', scoped: false, description: 'Delete leads' },
   { key: 'lead.assign', module: 'leads', scoped: true, description: 'Assign unassigned leads' },
   { key: 'lead.transfer', module: 'leads', scoped: true, description: 'Transfer leads between executives' },
-  { key: 'lead.receive', module: 'leads', scoped: false, description: 'Can be assigned leads (round-robin pool)' },
+  {
+    key: 'lead.receive',
+    module: 'leads',
+    scoped: false,
+    description: 'Can be assigned leads (round-robin pool)',
+  },
   { key: 'follow_up.read', module: 'follow_ups', scoped: true, description: 'View follow-ups' },
-  { key: 'follow_up.manage', module: 'follow_ups', scoped: true, description: 'Schedule, complete and reschedule follow-ups' },
+  {
+    key: 'follow_up.manage',
+    module: 'follow_ups',
+    scoped: true,
+    description: 'Schedule, complete and reschedule follow-ups',
+  },
   { key: 'qr.read', module: 'qr', scoped: false, description: 'View QR campaigns, codes and submissions' },
   { key: 'qr.manage', module: 'qr', scoped: false, description: 'Create and edit QR campaigns and codes' },
   { key: 'customer.read', module: 'customers', scoped: false, description: 'View customers' },
   { key: 'customer.create', module: 'customers', scoped: false, description: 'Create customers' },
-  { key: 'customer.update', module: 'customers', scoped: false, description: 'Edit customers, contacts and addresses' },
+  {
+    key: 'customer.update',
+    module: 'customers',
+    scoped: false,
+    description: 'Edit customers, contacts and addresses',
+  },
   { key: 'customer.delete', module: 'customers', scoped: false, description: 'Delete customers' },
   { key: 'product.read', module: 'products', scoped: false, description: 'View products and specifications' },
-  { key: 'product.manage', module: 'products', scoped: false, description: 'Create and edit products, categories and specifications' },
+  {
+    key: 'product.manage',
+    module: 'products',
+    scoped: false,
+    description: 'Create and edit products, categories and specifications',
+  },
   { key: 'product.cost.read', module: 'products', scoped: false, description: 'See product purchase prices' },
   { key: 'quotation.read', module: 'quotations', scoped: true, description: 'View quotations' },
-  { key: 'quotation.manage', module: 'quotations', scoped: true, description: 'Create, edit, send and revise quotations' },
+  {
+    key: 'quotation.manage',
+    module: 'quotations',
+    scoped: true,
+    description: 'Create, edit, send and revise quotations',
+  },
 
   // Billing
   { key: 'proforma.read', module: 'billing', scoped: false, description: 'View proforma invoices' },
-  { key: 'proforma.manage', module: 'billing', scoped: false, description: 'Create, issue and cancel proforma invoices' },
+  {
+    key: 'proforma.manage',
+    module: 'billing',
+    scoped: false,
+    description: 'Create, issue and cancel proforma invoices',
+  },
   { key: 'invoice.read', module: 'billing', scoped: false, description: 'View GST tax invoices' },
-  { key: 'invoice.manage', module: 'billing', scoped: false, description: 'Create and edit draft tax invoices' },
-  { key: 'invoice.issue', module: 'billing', scoped: false, description: 'Issue tax invoices (assigns the invoice number)' },
+  {
+    key: 'invoice.manage',
+    module: 'billing',
+    scoped: false,
+    description: 'Create and edit draft tax invoices',
+  },
+  {
+    key: 'invoice.issue',
+    module: 'billing',
+    scoped: false,
+    description: 'Issue tax invoices (assigns the invoice number)',
+  },
   { key: 'invoice.cancel', module: 'billing', scoped: false, description: 'Cancel issued tax invoices' },
   { key: 'payment.read', module: 'billing', scoped: false, description: 'View payments and receipts' },
   { key: 'payment.record', module: 'billing', scoped: false, description: 'Record payments' },
   { key: 'payment.void', module: 'billing', scoped: false, description: 'Void recorded payments' },
 
   // Communication
-  { key: 'whatsapp.read', module: 'whatsapp', scoped: false, description: 'View WhatsApp conversations and templates' },
+  {
+    key: 'whatsapp.read',
+    module: 'whatsapp',
+    scoped: false,
+    description: 'View WhatsApp conversations and templates',
+  },
   { key: 'whatsapp.send', module: 'whatsapp', scoped: false, description: 'Send WhatsApp messages' },
-  { key: 'whatsapp.configure', module: 'whatsapp', scoped: false, description: 'Connect and configure the WhatsApp Business account' },
+  {
+    key: 'whatsapp.configure',
+    module: 'whatsapp',
+    scoped: false,
+    description: 'Connect and configure the WhatsApp Business account',
+  },
   { key: 'email.read', module: 'email', scoped: false, description: 'View sent e-mail logs' },
   { key: 'email.send', module: 'email', scoped: false, description: 'Send e-mails' },
-  { key: 'consent.manage', module: 'consent', scoped: false, description: 'Record WhatsApp / e-mail opt-in and opt-out' },
+  {
+    key: 'consent.manage',
+    module: 'consent',
+    scoped: false,
+    description: 'Record WhatsApp / e-mail opt-in and opt-out',
+  },
 
   // Reports
   { key: 'report.read', module: 'reports', scoped: true, description: 'View sales and activity reports' },
-  { key: 'report.financial', module: 'reports', scoped: false, description: 'View financial and GST reports' },
+  {
+    key: 'report.financial',
+    module: 'reports',
+    scoped: false,
+    description: 'View financial and GST reports',
+  },
   { key: 'report.export', module: 'reports', scoped: false, description: 'Export reports as CSV' },
 ] as const satisfies readonly {
   key: string;
@@ -72,7 +142,9 @@ export const PERMISSION_CATALOG = [
 
 export type PermissionKey = (typeof PERMISSION_CATALOG)[number]['key'];
 
-const BY_KEY = new Map<string, (typeof PERMISSION_CATALOG)[number]>(PERMISSION_CATALOG.map((p) => [p.key, p]));
+const BY_KEY = new Map<string, (typeof PERMISSION_CATALOG)[number]>(
+  PERMISSION_CATALOG.map((p) => [p.key, p]),
+);
 
 export function isPermissionKey(key: string): key is PermissionKey {
   return BY_KEY.has(key);

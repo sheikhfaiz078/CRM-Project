@@ -50,7 +50,9 @@ const listQuery = z.object({
 
 const include = {
   customer: { select: { id: true, customerNumber: true, name: true } },
-  taxInvoice: { select: { id: true, invoiceNumber: true, grandTotal: true, amountPaid: true, paymentStatus: true } },
+  taxInvoice: {
+    select: { id: true, invoiceNumber: true, grandTotal: true, amountPaid: true, paymentStatus: true },
+  },
   proformaInvoice: { select: { id: true, proformaNumber: true, grandTotal: true } },
   recordedBy: { select: { id: true, name: true } },
 } satisfies Prisma.PaymentInclude;
@@ -73,14 +75,20 @@ export class PaymentsService {
         proformaInvoiceId: query.proformaInvoiceId,
         method: query.method ? { in: query.method } : undefined,
         status: query.status ? { in: query.status } : undefined,
-        paidOn: { gte: query.from ? dateOnly(query.from) : undefined, lte: query.to ? dateOnly(query.to) : undefined },
+        paidOn: {
+          gte: query.from ? dateOnly(query.from) : undefined,
+          lte: query.to ? dateOnly(query.to) : undefined,
+        },
       };
       const [rows, total, sum] = await Promise.all([
         tx.payment.findMany({ where, include, orderBy: toOrderBy(query.sort), ...pageArgs(query) }),
         tx.payment.count({ where }),
         tx.payment.aggregate({ where: { ...where, status: 'received' }, _sum: { amount: true } }),
       ]);
-      return { ...toPage(rows, total, query), summary: { receivedTotal: (sum._sum.amount ?? new Prisma.Decimal(0)).toFixed(2) } };
+      return {
+        ...toPage(rows, total, query),
+        summary: { receivedTotal: (sum._sum.amount ?? new Prisma.Decimal(0)).toFixed(2) },
+      };
     });
   }
 
@@ -103,17 +111,27 @@ export class PaymentsService {
 
       if (body.taxInvoiceId) {
         await tx.$queryRaw`SELECT id FROM tax_invoices WHERE id = ${body.taxInvoiceId}::uuid FOR UPDATE`;
-        const invoice = await tx.taxInvoice.findFirst({ where: { id: body.taxInvoiceId, organizationId: ctx.organizationId } });
+        const invoice = await tx.taxInvoice.findFirst({
+          where: { id: body.taxInvoiceId, organizationId: ctx.organizationId },
+        });
         if (!invoice) throw notFound('Tax invoice');
         if (invoice.status !== 'issued') {
-          throw unprocessable('INVOICE_NOT_PAYABLE', `Payments can only be recorded against issued invoices (this one is ${invoice.status})`);
+          throw unprocessable(
+            'INVOICE_NOT_PAYABLE',
+            `Payments can only be recorded against issued invoices (this one is ${invoice.status})`,
+          );
         }
         const due = invoice.grandTotal.minus(invoice.amountPaid);
         if (amount.gt(due)) {
-          throw unprocessable('OVERPAYMENT', `The amount exceeds the balance due of ${due.toFixed(2)}`, { balanceDue: due.toFixed(2) });
+          throw unprocessable('OVERPAYMENT', `The amount exceeds the balance due of ${due.toFixed(2)}`, {
+            balanceDue: due.toFixed(2),
+          });
         }
         if (invoice.invoiceDate && dateOnly(body.paidOn) < invoice.invoiceDate) {
-          throw unprocessable('PAYMENT_BEFORE_INVOICE', 'Record payments made before the invoice against its proforma instead');
+          throw unprocessable(
+            'PAYMENT_BEFORE_INVOICE',
+            'Record payments made before the invoice against its proforma instead',
+          );
         }
         customerId = invoice.customerId;
         const amountPaid = invoice.amountPaid.plus(amount);
@@ -123,10 +141,15 @@ export class PaymentsService {
         });
       } else if (body.proformaInvoiceId) {
         await tx.$queryRaw`SELECT id FROM proforma_invoices WHERE id = ${body.proformaInvoiceId}::uuid FOR UPDATE`;
-        const proforma = await tx.proformaInvoice.findFirst({ where: { id: body.proformaInvoiceId, organizationId: ctx.organizationId } });
+        const proforma = await tx.proformaInvoice.findFirst({
+          where: { id: body.proformaInvoiceId, organizationId: ctx.organizationId },
+        });
         if (!proforma) throw notFound('Proforma invoice');
         if (proforma.status !== 'issued') {
-          throw unprocessable('PROFORMA_NOT_PAYABLE', `Advances can only be recorded against issued proforma invoices (this one is ${proforma.status})`);
+          throw unprocessable(
+            'PROFORMA_NOT_PAYABLE',
+            `Advances can only be recorded against issued proforma invoices (this one is ${proforma.status})`,
+          );
         }
         const received = await tx.payment.aggregate({
           where: { proformaInvoiceId: proforma.id, status: 'received' },
@@ -134,15 +157,21 @@ export class PaymentsService {
         });
         const due = proforma.grandTotal.minus(received._sum.amount ?? 0);
         if (amount.gt(due)) {
-          throw unprocessable('OVERPAYMENT', `The amount exceeds the balance of ${due.toFixed(2)}`, { balanceDue: due.toFixed(2) });
+          throw unprocessable('OVERPAYMENT', `The amount exceeds the balance of ${due.toFixed(2)}`, {
+            balanceDue: due.toFixed(2),
+          });
         }
         customerId = proforma.customerId;
       } else {
-        const customer = await tx.customer.findFirst({ where: { id: body.customerId, organizationId: ctx.organizationId, deletedAt: null } });
+        const customer = await tx.customer.findFirst({
+          where: { id: body.customerId, organizationId: ctx.organizationId, deletedAt: null },
+        });
         if (!customer) throw notFound('Customer');
       }
 
-      const settings = await tx.companySettings.findUniqueOrThrow({ where: { organizationId: ctx.organizationId } });
+      const settings = await tx.companySettings.findUniqueOrThrow({
+        where: { organizationId: ctx.organizationId },
+      });
       const fy = financialYear(body.paidOn, settings.fyStartMonth);
       const value = await this.numbering.next(tx, ctx.organizationId, 'receipt', fy);
       const payment = await tx.payment.create({
@@ -174,7 +203,12 @@ export class PaymentsService {
           entityId: payment.id,
         },
       );
-      await this.audit.record(tx, ctx, { action: 'payment.recorded', entityType: 'payment', entityId: payment.id, after: payment });
+      await this.audit.record(tx, ctx, {
+        action: 'payment.recorded',
+        entityType: 'payment',
+        entityId: payment.id,
+        after: payment,
+      });
       return payment;
     });
   }
@@ -201,13 +235,22 @@ export class PaymentsService {
         data: { status: 'void', voidedAt: new Date(), voidedById: ctx.userId, voidReason: reason },
         include,
       });
-      await this.audit.record(tx, ctx, { action: 'payment.voided', entityType: 'payment', entityId: id, before, after });
+      await this.audit.record(tx, ctx, {
+        action: 'payment.voided',
+        entityType: 'payment',
+        entityId: id,
+        before,
+        after,
+      });
       return after;
     });
   }
 
   private async find(tx: Tx, ctx: AuthContext, id: string) {
-    const payment = await tx.payment.findFirst({ where: { id, organizationId: ctx.organizationId }, include });
+    const payment = await tx.payment.findFirst({
+      where: { id, organizationId: ctx.organizationId },
+      include,
+    });
     if (!payment) {
       throw notFound('Payment');
     }
@@ -233,7 +276,8 @@ export class PaymentsController {
   @RequirePermission('payment.record')
   @ApiOperation({
     summary: 'Record a payment against a tax invoice, a proforma (advance) or a customer (on account)',
-    description: 'Transactional: locks the invoice, rejects overpayment and updates amount paid and payment status.',
+    description:
+      'Transactional: locks the invoice, rejects overpayment and updates amount paid and payment status.',
   })
   record(@Ctx() ctx: AuthContext, @Body({ schema: recordBody }) body: z.infer<typeof recordBody>) {
     return this.payments.record(ctx, body);
@@ -250,7 +294,11 @@ export class PaymentsController {
   @RequirePermission('payment.void')
   @HttpCode(200)
   @ApiOperation({ summary: 'Void a payment (e.g. bounced cheque); the invoice balance is restored' })
-  void(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: IdParam, @Body({ schema: voidBody }) body: z.infer<typeof voidBody>) {
+  void(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: idParam }) params: IdParam,
+    @Body({ schema: voidBody }) body: z.infer<typeof voidBody>,
+  ) {
     return this.payments.void(ctx, params.id, body.reason);
   }
 }

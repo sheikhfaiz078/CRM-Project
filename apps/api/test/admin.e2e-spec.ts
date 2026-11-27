@@ -19,10 +19,18 @@ describe('Administration: users, roles, settings, audit, notifications', () => {
 
   describe('users', () => {
     it('lists members with roles and supports search and pagination', async () => {
-      const response = await ctx.http().get('/api/v1/users?pageSize=1&sort=email').set(org.admin.headers).expect(200);
+      const response = await ctx
+        .http()
+        .get('/api/v1/users?pageSize=1&sort=email')
+        .set(org.admin.headers)
+        .expect(200);
       expect(response.body.meta).toEqual({ page: 1, pageSize: 1, total: 2, totalPages: 2 });
       expect(response.body.data[0]).toHaveProperty('roles');
-      const search = await ctx.http().get(`/api/v1/users?q=${org.admin.email.slice(0, 10)}`).set(org.admin.headers).expect(200);
+      const search = await ctx
+        .http()
+        .get(`/api/v1/users?q=${org.admin.email.slice(0, 10)}`)
+        .set(org.admin.headers)
+        .expect(200);
       expect(search.body.data.map((u: { id: string }) => u.id)).toEqual([org.admin.userId]);
     });
 
@@ -33,11 +41,22 @@ describe('Administration: users, roles, settings, audit, notifications', () => {
         .set(org.admin.headers)
         .send({ email: 'New.Rep@Example.test', name: 'New Rep', roleIds: [org.roleIds.sales_executive] })
         .expect(201);
-      expect(response.body).toMatchObject({ email: 'new.rep@example.test', identityInvitation: 'sent', status: 'active' });
+      expect(response.body).toMatchObject({
+        email: 'new.rep@example.test',
+        identityInvitation: 'sent',
+        status: 'active',
+      });
       expect(ctx.identityAdmin.invited).toContainEqual({ email: 'new.rep@example.test', name: 'New Rep' });
 
-      const audit = await ctx.http().get('/api/v1/audit-logs?action=user.invited').set(org.admin.headers).expect(200);
-      expect(audit.body.data[0]).toMatchObject({ entityId: response.body.id, user: { id: org.admin.userId } });
+      const audit = await ctx
+        .http()
+        .get('/api/v1/audit-logs?action=user.invited')
+        .set(org.admin.headers)
+        .expect(200);
+      expect(audit.body.data[0]).toMatchObject({
+        entityId: response.body.id,
+        user: { id: org.admin.userId },
+      });
 
       await ctx
         .http()
@@ -77,7 +96,12 @@ describe('Administration: users, roles, settings, audit, notifications', () => {
         .expect(422);
       expect(demote.body.error).toBe('LAST_ADMINISTRATOR');
 
-      await ctx.http().patch(`/api/v1/users/${org.admin.userId}`).set(org.admin.headers).send({ status: 'disabled' }).expect(422);
+      await ctx
+        .http()
+        .patch(`/api/v1/users/${org.admin.userId}`)
+        .set(org.admin.headers)
+        .send({ status: 'disabled' })
+        .expect(422);
 
       await ctx
         .http()
@@ -111,8 +135,12 @@ describe('Administration: users, roles, settings, audit, notifications', () => {
   describe('roles and permissions', () => {
     it('lists the permission catalogue with scopes', async () => {
       const response = await ctx.http().get('/api/v1/permissions').set(org.admin.headers).expect(200);
-      expect(response.body).toContainEqual(expect.objectContaining({ key: 'lead.read', scopes: ['own', 'team', 'org'] }));
-      expect(response.body).toContainEqual(expect.objectContaining({ key: 'invoice.issue', scopes: ['org'] }));
+      expect(response.body).toContainEqual(
+        expect.objectContaining({ key: 'lead.read', scopes: ['own', 'team', 'org'] }),
+      );
+      expect(response.body).toContainEqual(
+        expect.objectContaining({ key: 'invoice.issue', scopes: ['org'] }),
+      );
     });
 
     it('creates, updates and deletes a custom role with validated scopes', async () => {
@@ -144,7 +172,12 @@ describe('Administration: users, roles, settings, audit, notifications', () => {
     });
 
     it('locks the administrator role and default roles', async () => {
-      await ctx.http().patch(`/api/v1/roles/${org.roleIds.admin}`).set(org.admin.headers).send({ name: 'Boss' }).expect(422);
+      await ctx
+        .http()
+        .patch(`/api/v1/roles/${org.roleIds.admin}`)
+        .set(org.admin.headers)
+        .send({ name: 'Boss' })
+        .expect(422);
       await ctx.http().delete(`/api/v1/roles/${org.roleIds.accounts}`).set(org.admin.headers).expect(422);
     });
 
@@ -154,7 +187,12 @@ describe('Administration: users, roles, settings, audit, notifications', () => {
         .http()
         .patch(`/api/v1/roles/${org.roleIds.sales_executive}`)
         .set(org.admin.headers)
-        .send({ permissions: [{ permission: 'role.read', scope: 'org' }, { permission: 'lead.read', scope: 'own' }] })
+        .send({
+          permissions: [
+            { permission: 'role.read', scope: 'org' },
+            { permission: 'lead.read', scope: 'own' },
+          ],
+        })
         .expect(200);
       await ctx.http().get('/api/v1/roles').set(executive.headers).expect(200);
     });
@@ -168,11 +206,21 @@ describe('Administration: users, roles, settings, audit, notifications', () => {
         .set(org.admin.headers)
         .send({ legalName: 'Alpha Industries Pvt Ltd', gstin: '27aapfu0939f1zv', bankIfsc: 'hdfc0001234' })
         .expect(200);
-      expect(response.body).toMatchObject({ gstin: '27AAPFU0939F1ZV', stateCode: '27', pan: 'AAPFU0939F', bankIfsc: 'HDFC0001234' });
+      expect(response.body).toMatchObject({
+        gstin: '27AAPFU0939F1ZV',
+        stateCode: '27',
+        pan: 'AAPFU0939F',
+        bankIfsc: 'HDFC0001234',
+      });
     });
 
     it('rejects invalid GSTINs and mismatching state codes', async () => {
-      const invalid = await ctx.http().patch('/api/v1/settings/company').set(org.admin.headers).send({ gstin: '27AAPFU0939F1ZA' }).expect(400);
+      const invalid = await ctx
+        .http()
+        .patch('/api/v1/settings/company')
+        .set(org.admin.headers)
+        .send({ gstin: '27AAPFU0939F1ZA' })
+        .expect(400);
       expect(invalid.body.details[0].path).toBe('gstin');
       const mismatch = await ctx
         .http()
@@ -186,9 +234,24 @@ describe('Administration: users, roles, settings, audit, notifications', () => {
     it('lets members read the organisation but only permitted users change settings', async () => {
       const organization = await ctx.http().get('/api/v1/organization').set(executive.headers).expect(200);
       expect(organization.body).toMatchObject({ name: 'Alpha Industries', timezone: 'Asia/Kolkata' });
-      await ctx.http().patch('/api/v1/settings/company').set(executive.headers).send({ legalName: 'Hack' }).expect(403);
-      await ctx.http().patch('/api/v1/organization').set(org.admin.headers).send({ timezone: 'Mars/Base' }).expect(400);
-      const renamed = await ctx.http().patch('/api/v1/organization').set(org.admin.headers).send({ name: 'Alpha Industries Ltd' }).expect(200);
+      await ctx
+        .http()
+        .patch('/api/v1/settings/company')
+        .set(executive.headers)
+        .send({ legalName: 'Hack' })
+        .expect(403);
+      await ctx
+        .http()
+        .patch('/api/v1/organization')
+        .set(org.admin.headers)
+        .send({ timezone: 'Mars/Base' })
+        .expect(400);
+      const renamed = await ctx
+        .http()
+        .patch('/api/v1/organization')
+        .set(org.admin.headers)
+        .send({ name: 'Alpha Industries Ltd' })
+        .expect(200);
       expect(renamed.body.name).toBe('Alpha Industries Ltd');
     });
 
@@ -203,30 +266,62 @@ describe('Administration: users, roles, settings, audit, notifications', () => {
     it('shows only my notifications and marks them read', async () => {
       await ctx.db.notification.createMany({
         data: [
-          { organizationId: org.organizationId, userId: executive.userId, type: 'test', title: 'For the executive' },
-          { organizationId: org.organizationId, userId: org.admin.userId, type: 'test', title: 'For the admin' },
+          {
+            organizationId: org.organizationId,
+            userId: executive.userId,
+            type: 'test',
+            title: 'For the executive',
+          },
+          {
+            organizationId: org.organizationId,
+            userId: org.admin.userId,
+            type: 'test',
+            title: 'For the admin',
+          },
         ],
       });
       const mine = await ctx.http().get('/api/v1/notifications').set(executive.headers).expect(200);
       expect(mine.body.data.map((n: { title: string }) => n.title)).toEqual(['For the executive']);
-      const count = await ctx.http().get('/api/v1/notifications/unread-count').set(executive.headers).expect(200);
+      const count = await ctx
+        .http()
+        .get('/api/v1/notifications/unread-count')
+        .set(executive.headers)
+        .expect(200);
       expect(count.body.count).toBe(1);
 
-      const adminNotification = await ctx.db.notification.findFirstOrThrow({ where: { userId: org.admin.userId } });
-      await ctx.http().post(`/api/v1/notifications/${adminNotification.id}/read`).set(executive.headers).expect(404);
+      const adminNotification = await ctx.db.notification.findFirstOrThrow({
+        where: { userId: org.admin.userId },
+      });
+      await ctx
+        .http()
+        .post(`/api/v1/notifications/${adminNotification.id}/read`)
+        .set(executive.headers)
+        .expect(404);
 
       await ctx.http().post('/api/v1/notifications/read-all').set(executive.headers).expect(204);
-      const after = await ctx.http().get('/api/v1/notifications/unread-count').set(executive.headers).expect(200);
+      const after = await ctx
+        .http()
+        .get('/api/v1/notifications/unread-count')
+        .set(executive.headers)
+        .expect(200);
       expect(after.body.count).toBe(0);
     });
   });
 
   describe('audit log', () => {
     it('records before/after values for settings changes and hides other organisations', async () => {
-      const response = await ctx.http().get('/api/v1/audit-logs?entityType=company_settings').set(org.admin.headers).expect(200);
+      const response = await ctx
+        .http()
+        .get('/api/v1/audit-logs?entityType=company_settings')
+        .set(org.admin.headers)
+        .expect(200);
       expect(response.body.data.length).toBeGreaterThan(0);
       expect(response.body.data[0].after.legalName).toBeDefined();
-      const otherOrg = await ctx.http().get('/api/v1/audit-logs?entityType=company_settings').set(other.admin.headers).expect(200);
+      const otherOrg = await ctx
+        .http()
+        .get('/api/v1/audit-logs?entityType=company_settings')
+        .set(other.admin.headers)
+        .expect(200);
       expect(otherOrg.body.data).toHaveLength(0);
       await ctx.http().get('/api/v1/audit-logs').set(executive.headers).expect(403);
     });

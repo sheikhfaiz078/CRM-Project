@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, HttpCode, Injectable, Param, Patch, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Injectable,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Prisma, type TaxInvoice } from '@crm/db';
 import { z } from 'zod';
@@ -12,7 +23,15 @@ import { Ctx, RequirePermission } from '../access/access.decorators';
 import { AuditService } from '../core/audit.service';
 import { financialYear, formatDocumentNumber, NumberingService } from '../core/numbering';
 import { LeadsService } from '../leads/leads.service';
-import { DocumentBuilder, documentInput, inputsFromItems, partySnapshots, sellerSnapshot, type BuiltDocument, type DocumentInput } from './document-builder';
+import {
+  DocumentBuilder,
+  documentInput,
+  inputsFromItems,
+  partySnapshots,
+  sellerSnapshot,
+  type BuiltDocument,
+  type DocumentInput,
+} from './document-builder';
 import { amountInWords } from './gst';
 
 /** GST rule 46: invoice numbers are at most 16 characters. */
@@ -21,7 +40,9 @@ const MAX_INVOICE_NUMBER_LENGTH = 16;
 const createBody = documentInput;
 const updateBody = documentInput.partial();
 const issueBody = z.object({
-  invoiceDate: isoDate.optional().describe('Defaults to today; cannot be in the future or before the previous invoice'),
+  invoiceDate: isoDate
+    .optional()
+    .describe('Defaults to today; cannot be in the future or before the previous invoice'),
   dueDate: isoDate.optional().describe('Defaults to the company payment period'),
 });
 const cancelBody = z.object({ reason: z.string().trim().min(5).max(1000) });
@@ -32,7 +53,10 @@ const listQuery = z.object({
   paymentStatus: queryList(z.enum(['unpaid', 'partial', 'paid'])).optional(),
   overdue: queryBoolean.optional(),
   customerId: z.uuid().optional(),
-  financialYear: z.string().regex(/^\d{4}(-\d{2})?$/).optional(),
+  financialYear: z
+    .string()
+    .regex(/^\d{4}(-\d{2})?$/)
+    .optional(),
   from: isoDate.optional(),
   to: isoDate.optional(),
   sort: sortParam(['invoiceDate', 'createdAt', 'grandTotal', 'invoiceNumber', 'dueDate'], '-createdAt'),
@@ -60,7 +84,10 @@ function columns(built: BuiltDocument) {
   };
 }
 
-export function paymentStatusFor(amountPaid: Prisma.Decimal, grandTotal: Prisma.Decimal): TaxInvoice['paymentStatus'] {
+export function paymentStatusFor(
+  amountPaid: Prisma.Decimal,
+  grandTotal: Prisma.Decimal,
+): TaxInvoice['paymentStatus'] {
   if (amountPaid.lte(0)) return 'unpaid';
   return amountPaid.gte(grandTotal) ? 'paid' : 'partial';
 }
@@ -85,8 +112,13 @@ export class TaxInvoicesService {
         customerId: query.customerId,
         financialYear: query.financialYear,
         invoiceNumber: query.q ? { contains: query.q.toUpperCase() } : undefined,
-        invoiceDate: { gte: query.from ? dateOnly(query.from) : undefined, lte: query.to ? dateOnly(query.to) : undefined },
-        ...(query.overdue ? { status: 'issued', paymentStatus: { not: 'paid' }, dueDate: { lt: today } } : {}),
+        invoiceDate: {
+          gte: query.from ? dateOnly(query.from) : undefined,
+          lte: query.to ? dateOnly(query.to) : undefined,
+        },
+        ...(query.overdue
+          ? { status: 'issued', paymentStatus: { not: 'paid' }, dueDate: { lt: today } }
+          : {}),
       };
       const [rows, total] = await Promise.all([
         tx.taxInvoice.findMany({
@@ -97,7 +129,11 @@ export class TaxInvoicesService {
         }),
         tx.taxInvoice.count({ where }),
       ]);
-      return toPage(rows.map((invoice) => this.present(invoice, today)), total, query);
+      return toPage(
+        rows.map((invoice) => this.present(invoice, today)),
+        total,
+        query,
+      );
     });
   }
 
@@ -136,7 +172,12 @@ export class TaxInvoicesService {
       },
       include,
     });
-    await this.audit.record(tx, ctx, { action: 'tax_invoice.created', entityType: 'tax_invoice', entityId: invoice.id, after: invoice });
+    await this.audit.record(tx, ctx, {
+      action: 'tax_invoice.created',
+      entityType: 'tax_invoice',
+      entityId: invoice.id,
+      after: invoice,
+    });
     return invoice;
   }
 
@@ -146,7 +187,8 @@ export class TaxInvoicesService {
       this.assertDraft(before);
       const built = await this.builder.build(tx, ctx.organizationId, {
         customerId: body.customerId ?? before.customerId,
-        placeOfSupplyState: body.placeOfSupplyState ?? (body.customerId ? undefined : before.placeOfSupplyState),
+        placeOfSupplyState:
+          body.placeOfSupplyState ?? (body.customerId ? undefined : before.placeOfSupplyState),
         items: body.items ?? inputsFromItems(before.items),
         overallDiscountType: body.overallDiscountType ?? before.overallDiscountType,
         overallDiscountValue: body.overallDiscountValue ?? before.overallDiscountValue.toString(),
@@ -154,10 +196,21 @@ export class TaxInvoicesService {
       await tx.taxInvoiceItem.deleteMany({ where: { taxInvoiceId: id } });
       const after = await tx.taxInvoice.update({
         where: { id },
-        data: { ...columns(built), terms: body.terms, notes: body.notes, items: { createMany: { data: built.items } } },
+        data: {
+          ...columns(built),
+          terms: body.terms,
+          notes: body.notes,
+          items: { createMany: { data: built.items } },
+        },
         include,
       });
-      await this.audit.record(tx, ctx, { action: 'tax_invoice.updated', entityType: 'tax_invoice', entityId: id, before, after });
+      await this.audit.record(tx, ctx, {
+        action: 'tax_invoice.updated',
+        entityType: 'tax_invoice',
+        entityId: id,
+        before,
+        after,
+      });
       return after;
     });
   }
@@ -167,7 +220,12 @@ export class TaxInvoicesService {
       const before = await this.find(tx, ctx, id);
       this.assertDraft(before);
       await tx.taxInvoice.delete({ where: { id } });
-      await this.audit.record(tx, ctx, { action: 'tax_invoice.deleted', entityType: 'tax_invoice', entityId: id, before });
+      await this.audit.record(tx, ctx, {
+        action: 'tax_invoice.deleted',
+        entityType: 'tax_invoice',
+        entityId: id,
+        before,
+      });
     });
   }
 
@@ -191,7 +249,10 @@ export class TaxInvoicesService {
       });
       const settings = built.settings;
       if (!settings.gstin) {
-        throw unprocessable('COMPANY_GSTIN_REQUIRED', 'Add your GSTIN in company settings before issuing tax invoices');
+        throw unprocessable(
+          'COMPANY_GSTIN_REQUIRED',
+          'Add your GSTIN in company settings before issuing tax invoices',
+        );
       }
       if (built.items.every((item) => item.itemType === 'optional')) {
         throw unprocessable('NO_BILLABLE_LINES', 'The invoice has no billable lines');
@@ -222,13 +283,18 @@ export class TaxInvoicesService {
       const value = await this.numbering.next(tx, ctx.organizationId, 'tax_invoice', fy);
       const invoiceNumber = formatDocumentNumber(settings.invoicePrefix, fy, value);
       if (invoiceNumber.length > MAX_INVOICE_NUMBER_LENGTH) {
-        throw unprocessable('INVOICE_NUMBER_TOO_LONG', `${invoiceNumber} exceeds 16 characters; shorten the invoice prefix`);
+        throw unprocessable(
+          'INVOICE_NUMBER_TOO_LONG',
+          `${invoiceNumber} exceeds 16 characters; shorten the invoice prefix`,
+        );
       }
       const parties = partySnapshots(built.customer);
 
       // Recalculate lines while still a draft (the trigger freezes them once issued).
       await tx.taxInvoiceItem.deleteMany({ where: { taxInvoiceId: id } });
-      await tx.taxInvoiceItem.createMany({ data: built.items.map((item) => ({ ...item, taxInvoiceId: id })) });
+      await tx.taxInvoiceItem.createMany({
+        data: built.items.map((item) => ({ ...item, taxInvoiceId: id })),
+      });
 
       // Advance payments received against the source proforma are applied to this invoice.
       const grandTotal = new Prisma.Decimal(built.totals.grandTotal);
@@ -245,7 +311,10 @@ export class TaxInvoicesService {
           amountPaid = amountPaid.plus(advance.amount);
           await tx.payment.update({ where: { id: advance.id }, data: { taxInvoiceId: id } });
         }
-        await tx.proformaInvoice.update({ where: { id: before.proformaInvoiceId }, data: { status: 'converted' } });
+        await tx.proformaInvoice.update({
+          where: { id: before.proformaInvoiceId },
+          data: { status: 'converted' },
+        });
       }
 
       const after = await tx.taxInvoice.update({
@@ -271,16 +340,38 @@ export class TaxInvoicesService {
       });
 
       if (before.quotationId) {
-        const quotation = await tx.quotation.findUnique({ where: { id: before.quotationId }, select: { leadId: true } });
+        const quotation = await tx.quotation.findUnique({
+          where: { id: before.quotationId },
+          select: { leadId: true },
+        });
         if (quotation?.leadId) {
-          const lead = await tx.lead.findUniqueOrThrow({ where: { id: quotation.leadId }, select: { status: true } });
+          const lead = await tx.lead.findUniqueOrThrow({
+            where: { id: quotation.leadId },
+            select: { status: true },
+          });
           if (lead.status !== 'won' && lead.status !== 'lost') {
-            await tx.lead.update({ where: { id: quotation.leadId }, data: { status: 'won', wonAt: new Date() } });
+            await tx.lead.update({
+              where: { id: quotation.leadId },
+              data: { status: 'won', wonAt: new Date() },
+            });
           }
-          await this.leads.activity(tx, ctx, quotation.leadId, 'system', `Tax invoice ${invoiceNumber} issued`, { taxInvoiceId: id });
+          await this.leads.activity(
+            tx,
+            ctx,
+            quotation.leadId,
+            'system',
+            `Tax invoice ${invoiceNumber} issued`,
+            { taxInvoiceId: id },
+          );
         }
       }
-      await this.audit.record(tx, ctx, { action: 'tax_invoice.issued', entityType: 'tax_invoice', entityId: id, before, after });
+      await this.audit.record(tx, ctx, {
+        action: 'tax_invoice.issued',
+        entityType: 'tax_invoice',
+        entityId: id,
+        before,
+        after,
+      });
       return after;
     });
   }
@@ -291,23 +382,39 @@ export class TaxInvoicesService {
       await tx.$queryRaw`SELECT id FROM tax_invoices WHERE id = ${id}::uuid FOR UPDATE`;
       const before = await this.find(tx, ctx, id);
       if (before.status !== 'issued') {
-        throw conflict('INVALID_STATUS', 'Only issued invoices can be cancelled; delete drafts instead', { status: before.status });
+        throw conflict('INVALID_STATUS', 'Only issued invoices can be cancelled; delete drafts instead', {
+          status: before.status,
+        });
       }
       if (before.amountPaid.gt(0)) {
         throw conflict('INVOICE_HAS_PAYMENTS', 'Void the payments recorded against this invoice first');
       }
       const after = await tx.taxInvoice.update({
         where: { id },
-        data: { status: 'cancelled', cancelledAt: new Date(), cancelReason: reason, cancelledById: ctx.userId },
+        data: {
+          status: 'cancelled',
+          cancelledAt: new Date(),
+          cancelReason: reason,
+          cancelledById: ctx.userId,
+        },
         include,
       });
-      await this.audit.record(tx, ctx, { action: 'tax_invoice.cancelled', entityType: 'tax_invoice', entityId: id, before, after });
+      await this.audit.record(tx, ctx, {
+        action: 'tax_invoice.cancelled',
+        entityType: 'tax_invoice',
+        entityId: id,
+        before,
+        after,
+      });
       return after;
     });
   }
 
   async find(tx: Tx, ctx: AuthContext, id: string) {
-    const invoice = await tx.taxInvoice.findFirst({ where: { id, organizationId: ctx.organizationId }, include });
+    const invoice = await tx.taxInvoice.findFirst({
+      where: { id, organizationId: ctx.organizationId },
+      include,
+    });
     if (!invoice) {
       throw notFound('Tax invoice');
     }
@@ -316,17 +423,28 @@ export class TaxInvoicesService {
 
   private assertDraft(invoice: Pick<TaxInvoice, 'status'>) {
     if (invoice.status !== 'draft') {
-      throw conflict('IMMUTABLE_DOCUMENT', 'Issued invoices cannot be changed; cancel it or raise a credit note', {
-        status: invoice.status,
-      });
+      throw conflict(
+        'IMMUTABLE_DOCUMENT',
+        'Issued invoices cannot be changed; cancel it or raise a credit note',
+        {
+          status: invoice.status,
+        },
+      );
     }
   }
 
-  private present<T extends Pick<TaxInvoice, 'status' | 'paymentStatus' | 'dueDate' | 'grandTotal' | 'amountPaid'>>(invoice: T, today: Date) {
+  private present<
+    T extends Pick<TaxInvoice, 'status' | 'paymentStatus' | 'dueDate' | 'grandTotal' | 'amountPaid'>,
+  >(invoice: T, today: Date) {
     return {
       ...invoice,
-      balanceDue: invoice.status === 'issued' ? invoice.grandTotal.minus(invoice.amountPaid).toFixed(2) : '0.00',
-      isOverdue: invoice.status === 'issued' && invoice.paymentStatus !== 'paid' && invoice.dueDate !== null && invoice.dueDate < today,
+      balanceDue:
+        invoice.status === 'issued' ? invoice.grandTotal.minus(invoice.amountPaid).toFixed(2) : '0.00',
+      isOverdue:
+        invoice.status === 'issued' &&
+        invoice.paymentStatus !== 'paid' &&
+        invoice.dueDate !== null &&
+        invoice.dueDate < today,
     };
   }
 }
@@ -340,7 +458,9 @@ export class TaxInvoicesController {
 
   @Get()
   @RequirePermission('invoice.read')
-  @ApiOperation({ summary: 'List tax invoices (filters: status, payment status, overdue, customer, FY, dates)' })
+  @ApiOperation({
+    summary: 'List tax invoices (filters: status, payment status, overdue, customer, FY, dates)',
+  })
   list(@Ctx() ctx: AuthContext, @Query({ schema: listQuery }) query: z.infer<typeof listQuery>) {
     return this.invoices.list(ctx, query);
   }
@@ -362,7 +482,11 @@ export class TaxInvoicesController {
   @Patch(':id')
   @RequirePermission('invoice.manage')
   @ApiOperation({ summary: 'Edit a draft invoice (issued invoices are immutable: 409)' })
-  update(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: IdParam, @Body({ schema: updateBody }) body: z.infer<typeof updateBody>) {
+  update(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: idParam }) params: IdParam,
+    @Body({ schema: updateBody }) body: z.infer<typeof updateBody>,
+  ) {
     return this.invoices.update(ctx, params.id, body);
   }
 
@@ -383,7 +507,11 @@ export class TaxInvoicesController {
       'One transaction with a row lock: recalculates GST, assigns the next gapless number for the financial year ' +
       '(unique per organisation), freezes party details and applies proforma advances.',
   })
-  issue(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: IdParam, @Body({ schema: issueBody }) body: z.infer<typeof issueBody>) {
+  issue(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: idParam }) params: IdParam,
+    @Body({ schema: issueBody }) body: z.infer<typeof issueBody>,
+  ) {
     return this.invoices.issue(ctx, params.id, body);
   }
 
@@ -391,7 +519,11 @@ export class TaxInvoicesController {
   @RequirePermission('invoice.cancel')
   @HttpCode(200)
   @ApiOperation({ summary: 'Cancel an issued invoice with a reason (its number stays used)' })
-  cancel(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: IdParam, @Body({ schema: cancelBody }) body: z.infer<typeof cancelBody>) {
+  cancel(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: idParam }) params: IdParam,
+    @Body({ schema: cancelBody }) body: z.infer<typeof cancelBody>,
+  ) {
     return this.invoices.cancel(ctx, params.id, body.reason);
   }
 }

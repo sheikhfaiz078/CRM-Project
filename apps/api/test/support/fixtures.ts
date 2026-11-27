@@ -41,7 +41,10 @@ export async function createOrg(ctx: TestContext, name = `Org ${unique()}`): Pro
     admin: { email, name: 'Org Admin' },
   });
   const sub = randomUUID();
-  await ctx.db.user.update({ where: { id: result.adminUserId }, data: { cognitoSub: sub, status: 'active' } });
+  await ctx.db.user.update({
+    where: { id: result.adminUserId },
+    data: { cognitoSub: sub, status: 'active' },
+  });
   const token = await ctx.signAccessToken(sub);
   return {
     organizationId: result.organizationId,

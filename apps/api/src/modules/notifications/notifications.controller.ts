@@ -27,7 +27,11 @@ export class NotificationsController {
         ...(query.unreadOnly ? { readAt: null } : {}),
       };
       const [rows, total] = await Promise.all([
-        tx.notification.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], ...pageArgs(query) }),
+        tx.notification.findMany({
+          where,
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          ...pageArgs(query),
+        }),
         tx.notification.count({ where }),
       ]);
       return toPage(rows, total, query);
@@ -39,7 +43,9 @@ export class NotificationsController {
   @ApiOperation({ summary: 'Number of unread notifications (for the bell badge)' })
   async unreadCount(@Ctx() ctx: AuthContext) {
     const count = await this.db.run(ctx.organizationId, (tx) =>
-      tx.notification.count({ where: { organizationId: ctx.organizationId, userId: ctx.userId, readAt: null } }),
+      tx.notification.count({
+        where: { organizationId: ctx.organizationId, userId: ctx.userId, readAt: null },
+      }),
     );
     return { count };
   }
@@ -48,7 +54,10 @@ export class NotificationsController {
   @Member()
   @HttpCode(204)
   @ApiOperation({ summary: 'Mark one notification as read' })
-  async markRead(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: z.infer<typeof idParam>): Promise<void> {
+  async markRead(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: idParam }) params: z.infer<typeof idParam>,
+  ): Promise<void> {
     await this.db.run(ctx.organizationId, async (tx) => {
       const result = await tx.notification.updateMany({
         where: { id: params.id, organizationId: ctx.organizationId, userId: ctx.userId },

@@ -23,7 +23,10 @@ export const addressBody = z.object({
   line2: optionalText(200),
   city: text(100),
   stateCode,
-  pincode: z.string().regex(/^\d{6}$/, 'must be a 6-digit PIN code').nullish(),
+  pincode: z
+    .string()
+    .regex(/^\d{6}$/, 'must be a 6-digit PIN code')
+    .nullish(),
   country: z.string().length(2).toUpperCase().default('IN'),
   isDefault: z.boolean().default(false),
 });
@@ -44,7 +47,10 @@ export const createCustomerBody = z.object({
   ...customerFields,
   contacts: z.array(contactBody).max(20).optional(),
   addresses: z.array(addressBody).max(20).optional(),
-  allowDuplicate: z.boolean().default(false).describe('Create even if the mobile, e-mail or GSTIN already exists'),
+  allowDuplicate: z
+    .boolean()
+    .default(false)
+    .describe('Create even if the mobile, e-mail or GSTIN already exists'),
 });
 export const updateCustomerBody = z.object(customerFields).partial();
 export const listCustomersQuery = z.object({
@@ -134,7 +140,12 @@ export class CustomersService {
         await this.assertNotDuplicate(tx, ctx, body);
       }
       const customer = await this.createInTx(tx, ctx, body, contacts ?? [], addresses ?? []);
-      await this.audit.record(tx, ctx, { action: 'customer.created', entityType: 'customer', entityId: customer.id, after: customer });
+      await this.audit.record(tx, ctx, {
+        action: 'customer.created',
+        entityType: 'customer',
+        entityId: customer.id,
+        after: customer,
+      });
       return customer;
     });
   }
@@ -156,10 +167,20 @@ export class CustomersService {
         customerNumber: formatDocumentNumber('CUS', 'all', value),
         createdById: ctx.userId,
         contacts: contacts.length
-          ? { create: this.onePrimary(contacts).map((c) => ({ ...this.contactColumns(c), organizationId: ctx.organizationId })) }
+          ? {
+              create: this.onePrimary(contacts).map((c) => ({
+                ...this.contactColumns(c),
+                organizationId: ctx.organizationId,
+              })),
+            }
           : undefined,
         addresses: addresses.length
-          ? { create: this.oneDefaultPerType(addresses).map((a) => ({ ...a, organizationId: ctx.organizationId })) }
+          ? {
+              create: this.oneDefaultPerType(addresses).map((a) => ({
+                ...a,
+                organizationId: ctx.organizationId,
+              })),
+            }
           : undefined,
       },
       include: detailInclude,
@@ -169,9 +190,22 @@ export class CustomersService {
   update(ctx: AuthContext, id: string, input: z.infer<typeof updateCustomerBody>) {
     return this.db.run(ctx.organizationId, async (tx) => {
       const before = await this.find(tx, ctx, id, false);
-      const body = normaliseTaxIds({ ...input, gstin: input.gstin === undefined ? before.gstin : input.gstin });
-      const after = await tx.customer.update({ where: { id }, data: toColumns(body), include: detailInclude });
-      await this.audit.record(tx, ctx, { action: 'customer.updated', entityType: 'customer', entityId: id, before, after });
+      const body = normaliseTaxIds({
+        ...input,
+        gstin: input.gstin === undefined ? before.gstin : input.gstin,
+      });
+      const after = await tx.customer.update({
+        where: { id },
+        data: toColumns(body),
+        include: detailInclude,
+      });
+      await this.audit.record(tx, ctx, {
+        action: 'customer.updated',
+        entityType: 'customer',
+        entityId: id,
+        before,
+        after,
+      });
       return after;
     });
   }
@@ -186,7 +220,12 @@ export class CustomersService {
         throw conflict('CUSTOMER_HAS_OPEN_INVOICES', 'This customer has unpaid invoices');
       }
       await tx.customer.update({ where: { id }, data: { deletedAt: new Date() } });
-      await this.audit.record(tx, ctx, { action: 'customer.deleted', entityType: 'customer', entityId: id, before });
+      await this.audit.record(tx, ctx, {
+        action: 'customer.deleted',
+        entityType: 'customer',
+        entityId: id,
+        before,
+      });
     });
   }
 
@@ -201,19 +240,41 @@ export class CustomersService {
       const contact = await tx.customerContact.create({
         data: { ...this.contactColumns(body), customerId, organizationId: ctx.organizationId },
       });
-      await this.audit.record(tx, ctx, { action: 'customer.contact_added', entityType: 'customer', entityId: customerId, after: contact });
+      await this.audit.record(tx, ctx, {
+        action: 'customer.contact_added',
+        entityType: 'customer',
+        entityId: customerId,
+        after: contact,
+      });
       return contact;
     });
   }
 
-  updateContact(ctx: AuthContext, customerId: string, contactId: string, body: Partial<z.infer<typeof contactBody>>) {
+  updateContact(
+    ctx: AuthContext,
+    customerId: string,
+    contactId: string,
+    body: Partial<z.infer<typeof contactBody>>,
+  ) {
     return this.db.run(ctx.organizationId, async (tx) => {
       const before = await this.findChild(tx, ctx, 'contact', customerId, contactId);
       if (body.isPrimary) {
-        await tx.customerContact.updateMany({ where: { customerId, id: { not: contactId } }, data: { isPrimary: false } });
+        await tx.customerContact.updateMany({
+          where: { customerId, id: { not: contactId } },
+          data: { isPrimary: false },
+        });
       }
-      const after = await tx.customerContact.update({ where: { id: contactId }, data: this.contactColumns(body) });
-      await this.audit.record(tx, ctx, { action: 'customer.contact_updated', entityType: 'customer', entityId: customerId, before, after });
+      const after = await tx.customerContact.update({
+        where: { id: contactId },
+        data: this.contactColumns(body),
+      });
+      await this.audit.record(tx, ctx, {
+        action: 'customer.contact_updated',
+        entityType: 'customer',
+        entityId: customerId,
+        before,
+        after,
+      });
       return after;
     });
   }
@@ -222,7 +283,12 @@ export class CustomersService {
     return this.db.run(ctx.organizationId, async (tx) => {
       const before = await this.findChild(tx, ctx, 'contact', customerId, contactId);
       await tx.customerContact.delete({ where: { id: contactId } });
-      await this.audit.record(tx, ctx, { action: 'customer.contact_removed', entityType: 'customer', entityId: customerId, before });
+      await this.audit.record(tx, ctx, {
+        action: 'customer.contact_removed',
+        entityType: 'customer',
+        entityId: customerId,
+        before,
+      });
     });
   }
 
@@ -233,27 +299,55 @@ export class CustomersService {
       await this.find(tx, ctx, customerId, false);
       const isFirst = (await tx.customerAddress.count({ where: { customerId, type: body.type } })) === 0;
       if (body.isDefault) {
-        await tx.customerAddress.updateMany({ where: { customerId, type: body.type }, data: { isDefault: false } });
+        await tx.customerAddress.updateMany({
+          where: { customerId, type: body.type },
+          data: { isDefault: false },
+        });
       }
       const address = await tx.customerAddress.create({
-        data: { ...body, isDefault: body.isDefault || isFirst, customerId, organizationId: ctx.organizationId },
+        data: {
+          ...body,
+          isDefault: body.isDefault || isFirst,
+          customerId,
+          organizationId: ctx.organizationId,
+        },
       });
-      await this.audit.record(tx, ctx, { action: 'customer.address_added', entityType: 'customer', entityId: customerId, after: address });
+      await this.audit.record(tx, ctx, {
+        action: 'customer.address_added',
+        entityType: 'customer',
+        entityId: customerId,
+        after: address,
+      });
       return address;
     });
   }
 
-  updateAddress(ctx: AuthContext, customerId: string, addressId: string, body: Partial<z.infer<typeof addressBody>>) {
+  updateAddress(
+    ctx: AuthContext,
+    customerId: string,
+    addressId: string,
+    body: Partial<z.infer<typeof addressBody>>,
+  ) {
     return this.db.run(ctx.organizationId, async (tx) => {
       const before = await this.findChild(tx, ctx, 'address', customerId, addressId);
       if (body.isDefault) {
         await tx.customerAddress.updateMany({
-          where: { customerId, type: body.type ?? (before as { type: 'billing' | 'shipping' }).type, id: { not: addressId } },
+          where: {
+            customerId,
+            type: body.type ?? (before as { type: 'billing' | 'shipping' }).type,
+            id: { not: addressId },
+          },
           data: { isDefault: false },
         });
       }
       const after = await tx.customerAddress.update({ where: { id: addressId }, data: body });
-      await this.audit.record(tx, ctx, { action: 'customer.address_updated', entityType: 'customer', entityId: customerId, before, after });
+      await this.audit.record(tx, ctx, {
+        action: 'customer.address_updated',
+        entityType: 'customer',
+        entityId: customerId,
+        before,
+        after,
+      });
       return after;
     });
   }
@@ -262,7 +356,12 @@ export class CustomersService {
     return this.db.run(ctx.organizationId, async (tx) => {
       const before = await this.findChild(tx, ctx, 'address', customerId, addressId);
       await tx.customerAddress.delete({ where: { id: addressId } });
-      await this.audit.record(tx, ctx, { action: 'customer.address_removed', entityType: 'customer', entityId: customerId, before });
+      await this.audit.record(tx, ctx, {
+        action: 'customer.address_removed',
+        entityType: 'customer',
+        entityId: customerId,
+        before,
+      });
     });
   }
 
@@ -273,25 +372,112 @@ export class CustomersService {
       await this.find(tx, ctx, customerId, false);
       const where = { organizationId: ctx.organizationId, customerId };
       const [leads, followUps, quotations, proformas, invoices, payments, emails] = await Promise.all([
-        tx.lead.findMany({ where: { ...where, deletedAt: null }, select: { id: true, leadNumber: true, status: true, createdAt: true } }),
-        tx.followUp.findMany({ where, select: { id: true, dueAt: true, status: true, channel: true, remarks: true, createdAt: true } }),
-        tx.quotation.findMany({ where, select: { id: true, quotationNumber: true, revision: true, status: true, grandTotal: true, createdAt: true } }),
-        tx.proformaInvoice.findMany({ where, select: { id: true, proformaNumber: true, status: true, grandTotal: true, createdAt: true } }),
-        tx.taxInvoice.findMany({ where, select: { id: true, invoiceNumber: true, status: true, grandTotal: true, paymentStatus: true, createdAt: true, issuedAt: true } }),
-        tx.payment.findMany({ where, select: { id: true, receiptNumber: true, amount: true, method: true, status: true, paidOn: true, createdAt: true } }),
+        tx.lead.findMany({
+          where: { ...where, deletedAt: null },
+          select: { id: true, leadNumber: true, status: true, createdAt: true },
+        }),
+        tx.followUp.findMany({
+          where,
+          select: { id: true, dueAt: true, status: true, channel: true, remarks: true, createdAt: true },
+        }),
+        tx.quotation.findMany({
+          where,
+          select: {
+            id: true,
+            quotationNumber: true,
+            revision: true,
+            status: true,
+            grandTotal: true,
+            createdAt: true,
+          },
+        }),
+        tx.proformaInvoice.findMany({
+          where,
+          select: { id: true, proformaNumber: true, status: true, grandTotal: true, createdAt: true },
+        }),
+        tx.taxInvoice.findMany({
+          where,
+          select: {
+            id: true,
+            invoiceNumber: true,
+            status: true,
+            grandTotal: true,
+            paymentStatus: true,
+            createdAt: true,
+            issuedAt: true,
+          },
+        }),
+        tx.payment.findMany({
+          where,
+          select: {
+            id: true,
+            receiptNumber: true,
+            amount: true,
+            method: true,
+            status: true,
+            paidOn: true,
+            createdAt: true,
+          },
+        }),
         tx.emailLog.findMany({
           where: { organizationId: ctx.organizationId, entityType: 'customer', entityId: customerId },
           select: { id: true, subject: true, status: true, createdAt: true },
         }),
       ]);
       const events = [
-        ...leads.map((l) => ({ type: 'lead', id: l.id, at: l.createdAt, title: `Lead ${l.leadNumber}`, status: l.status })),
-        ...followUps.map((f) => ({ type: 'follow_up', id: f.id, at: f.createdAt, title: `Follow-up (${f.channel}) due ${f.dueAt.toISOString()}`, status: f.status })),
-        ...quotations.map((q) => ({ type: 'quotation', id: q.id, at: q.createdAt, title: `Quotation ${q.quotationNumber}${q.revision ? ` R${q.revision}` : ''}`, status: q.status, amount: q.grandTotal })),
-        ...proformas.map((p) => ({ type: 'proforma_invoice', id: p.id, at: p.createdAt, title: `Proforma ${p.proformaNumber ?? '(draft)'}`, status: p.status, amount: p.grandTotal })),
-        ...invoices.map((i) => ({ type: 'tax_invoice', id: i.id, at: i.issuedAt ?? i.createdAt, title: `Tax invoice ${i.invoiceNumber ?? '(draft)'}`, status: `${i.status}/${i.paymentStatus}`, amount: i.grandTotal })),
-        ...payments.map((p) => ({ type: 'payment', id: p.id, at: p.createdAt, title: `Payment ${p.receiptNumber} (${p.method})`, status: p.status, amount: p.amount })),
-        ...emails.map((e) => ({ type: 'email', id: e.id, at: e.createdAt, title: e.subject, status: e.status })),
+        ...leads.map((l) => ({
+          type: 'lead',
+          id: l.id,
+          at: l.createdAt,
+          title: `Lead ${l.leadNumber}`,
+          status: l.status,
+        })),
+        ...followUps.map((f) => ({
+          type: 'follow_up',
+          id: f.id,
+          at: f.createdAt,
+          title: `Follow-up (${f.channel}) due ${f.dueAt.toISOString()}`,
+          status: f.status,
+        })),
+        ...quotations.map((q) => ({
+          type: 'quotation',
+          id: q.id,
+          at: q.createdAt,
+          title: `Quotation ${q.quotationNumber}${q.revision ? ` R${q.revision}` : ''}`,
+          status: q.status,
+          amount: q.grandTotal,
+        })),
+        ...proformas.map((p) => ({
+          type: 'proforma_invoice',
+          id: p.id,
+          at: p.createdAt,
+          title: `Proforma ${p.proformaNumber ?? '(draft)'}`,
+          status: p.status,
+          amount: p.grandTotal,
+        })),
+        ...invoices.map((i) => ({
+          type: 'tax_invoice',
+          id: i.id,
+          at: i.issuedAt ?? i.createdAt,
+          title: `Tax invoice ${i.invoiceNumber ?? '(draft)'}`,
+          status: `${i.status}/${i.paymentStatus}`,
+          amount: i.grandTotal,
+        })),
+        ...payments.map((p) => ({
+          type: 'payment',
+          id: p.id,
+          at: p.createdAt,
+          title: `Payment ${p.receiptNumber} (${p.method})`,
+          status: p.status,
+          amount: p.amount,
+        })),
+        ...emails.map((e) => ({
+          type: 'email',
+          id: e.id,
+          at: e.createdAt,
+          title: e.subject,
+          status: e.status,
+        })),
       ];
       return events.sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, 200);
     });
@@ -310,10 +496,19 @@ export class CustomersService {
     return customer;
   }
 
-  private async findChild(tx: Tx, ctx: AuthContext, kind: 'contact' | 'address', customerId: string, id: string) {
+  private async findChild(
+    tx: Tx,
+    ctx: AuthContext,
+    kind: 'contact' | 'address',
+    customerId: string,
+    id: string,
+  ) {
     await this.find(tx, ctx, customerId, false);
     const where = { id, customerId, organizationId: ctx.organizationId };
-    const row = kind === 'contact' ? await tx.customerContact.findFirst({ where }) : await tx.customerAddress.findFirst({ where });
+    const row =
+      kind === 'contact'
+        ? await tx.customerContact.findFirst({ where })
+        : await tx.customerAddress.findFirst({ where });
     if (!row) {
       throw notFound(kind === 'contact' ? 'Contact' : 'Address');
     }
@@ -334,7 +529,11 @@ export class CustomersService {
     });
     if (existing) {
       const matchedOn =
-        body.gstin && existing.gstin === body.gstin ? 'gstin' : body.mobile && existing.mobileE164 === body.mobile ? 'mobile' : 'email';
+        body.gstin && existing.gstin === body.gstin
+          ? 'gstin'
+          : body.mobile && existing.mobileE164 === body.mobile
+            ? 'mobile'
+            : 'email';
       throw conflict('DUPLICATE_CUSTOMER', `A customer with the same ${matchedOn} already exists`, {
         customerId: existing.id,
         customerNumber: existing.customerNumber,
@@ -350,14 +549,20 @@ export class CustomersService {
   }
 
   private onePrimary(contacts: z.infer<typeof contactBody>[]) {
-    const primary = Math.max(0, contacts.findIndex((c) => c.isPrimary));
+    const primary = Math.max(
+      0,
+      contacts.findIndex((c) => c.isPrimary),
+    );
     return contacts.map((c, index) => ({ ...c, isPrimary: index === primary }));
   }
 
   private oneDefaultPerType(addresses: z.infer<typeof addressBody>[]) {
     return addresses.map((address, index) => {
       const sameType = addresses.filter((a) => a.type === address.type);
-      const defaultIndex = Math.max(0, sameType.findIndex((a) => a.isDefault));
+      const defaultIndex = Math.max(
+        0,
+        sameType.findIndex((a) => a.isDefault),
+      );
       return { ...address, isDefault: sameType[defaultIndex] === addresses[index] };
     });
   }

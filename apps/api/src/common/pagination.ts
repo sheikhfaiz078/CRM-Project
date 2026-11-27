@@ -27,7 +27,10 @@ export function sortParam(allowed: readonly string[], defaultSort: string) {
         const direction = raw.startsWith('-') ? 'desc' : 'asc';
         const field = raw.replace(/^[-+]/, '');
         if (!allowed.includes(field)) {
-          ctx.addIssue({ code: 'custom', message: `cannot sort by "${field}"; allowed: ${allowed.join(', ')}` });
+          ctx.addIssue({
+            code: 'custom',
+            message: `cannot sort by "${field}"; allowed: ${allowed.join(', ')}`,
+          });
           return z.NEVER;
         }
         fields.push({ field, direction });

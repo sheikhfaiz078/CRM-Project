@@ -8,7 +8,10 @@ import type { Tx } from '../../prisma/tenant-db.service';
 import { calculateGst, GstInputError, supplyTypeFor, type GstLineInput, type SupplyKind } from './gst';
 
 export const itemInput = z.object({
-  productId: z.uuid().nullish().describe('Catalogue product; description, HSN, unit, price and rates default from it'),
+  productId: z
+    .uuid()
+    .nullish()
+    .describe('Catalogue product; description, HSN, unit, price and rates default from it'),
   itemType: z.enum(['product', 'charge', 'optional']).default('product'),
   description: optionalText(500),
   hsnCode: hsnCode.nullish(),
@@ -100,7 +103,14 @@ export interface BuiltDocument {
 
 function address(a: CustomerAddress | undefined) {
   return a
-    ? { line1: a.line1, line2: a.line2, city: a.city, stateCode: a.stateCode, pincode: a.pincode, country: a.country }
+    ? {
+        line1: a.line1,
+        line2: a.line2,
+        city: a.city,
+        stateCode: a.stateCode,
+        pincode: a.pincode,
+        country: a.country,
+      }
     : null;
 }
 
@@ -112,7 +122,13 @@ export function sellerSnapshot(s: CompanySettings) {
     gstin: s.gstin,
     pan: s.pan,
     stateCode: s.stateCode,
-    address: { line1: s.addressLine1, line2: s.addressLine2, city: s.city, pincode: s.pincode, country: s.country },
+    address: {
+      line1: s.addressLine1,
+      line2: s.addressLine2,
+      city: s.city,
+      pincode: s.pincode,
+      country: s.country,
+    },
     phone: s.phone,
     email: s.email,
     website: s.website,
@@ -131,8 +147,12 @@ export function bankSnapshot(s: CompanySettings) {
 }
 
 export function partySnapshots(customer: Customer & { addresses: CustomerAddress[] }) {
-  const billing = customer.addresses.find((a) => a.type === 'billing' && a.isDefault) ?? customer.addresses.find((a) => a.type === 'billing');
-  const shipping = customer.addresses.find((a) => a.type === 'shipping' && a.isDefault) ?? customer.addresses.find((a) => a.type === 'shipping');
+  const billing =
+    customer.addresses.find((a) => a.type === 'billing' && a.isDefault) ??
+    customer.addresses.find((a) => a.type === 'billing');
+  const shipping =
+    customer.addresses.find((a) => a.type === 'shipping' && a.isDefault) ??
+    customer.addresses.find((a) => a.type === 'shipping');
   const billTo = {
     customerNumber: customer.customerNumber,
     name: customer.name,
@@ -143,7 +163,10 @@ export function partySnapshots(customer: Customer & { addresses: CustomerAddress
     email: customer.email,
     address: address(billing),
   };
-  return { billTo, shipTo: shipping ? { name: customer.companyName ?? customer.name, address: address(shipping) } : billTo };
+  return {
+    billTo,
+    shipTo: shipping ? { name: customer.companyName ?? customer.name, address: address(shipping) } : billTo,
+  };
 }
 
 /**
@@ -156,11 +179,17 @@ export class DocumentBuilder {
   async build(
     tx: Tx,
     organizationId: string,
-    input: Pick<DocumentInput, 'customerId' | 'placeOfSupplyState' | 'items' | 'overallDiscountType' | 'overallDiscountValue'>,
+    input: Pick<
+      DocumentInput,
+      'customerId' | 'placeOfSupplyState' | 'items' | 'overallDiscountType' | 'overallDiscountValue'
+    >,
   ): Promise<BuiltDocument> {
     const settings = await tx.companySettings.findUniqueOrThrow({ where: { organizationId } });
     if (!settings.stateCode) {
-      throw unprocessable('COMPANY_STATE_REQUIRED', 'Set your GST state (or GSTIN) in company settings first');
+      throw unprocessable(
+        'COMPANY_STATE_REQUIRED',
+        'Set your GST state (or GSTIN) in company settings first',
+      );
     }
     const customer = await tx.customer.findFirst({
       where: { id: input.customerId, organizationId, deletedAt: null },
@@ -183,11 +212,13 @@ export class DocumentBuilder {
     }
     const supplyType = supplyTypeFor(settings.stateCode, placeOfSupplyState);
 
-    const productIds = [...new Set(input.items.map((item) => item.productId).filter((id): id is string => Boolean(id)))];
+    const productIds = [
+      ...new Set(input.items.map((item) => item.productId).filter((id): id is string => Boolean(id))),
+    ];
     const products = new Map(
-      (
-        await tx.product.findMany({ where: { id: { in: productIds }, organizationId, deletedAt: null } })
-      ).map((p) => [p.id, p]),
+      (await tx.product.findMany({ where: { id: { in: productIds }, organizationId, deletedAt: null } })).map(
+        (p) => [p.id, p],
+      ),
     );
 
     const resolved = input.items.map((item, index) => {

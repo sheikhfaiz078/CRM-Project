@@ -1,6 +1,7 @@
 # Enterprise CRM Platform – System Architecture
 
-Status: **PLAN, awaiting approval** (no platform code written yet)
+Status: approved plan; **Phase 1 and the backend for phases 2–13 are implemented** (see
+[DEVELOPMENT_STATUS.md](../../DEVELOPMENT_STATUS.md)). The REST API is documented in [API.md](API.md).
 Scope: the new multi-tenant CRM / Lead / WhatsApp / GST billing SaaS described in the master prompt.
 Companion documents: [DATABASE.md](DATABASE.md) (ER diagrams) · [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) (phases, costs, decisions) · [../../DEVELOPMENT_STATUS.md](../../DEVELOPMENT_STATUS.md)
 
@@ -128,12 +129,13 @@ flowchart LR
 
 ## 4. Module structure (backend)
 
-Each module owns its controller, service, DTOs (Zod/class-validator), permission policies and tests.
-Modules talk to each other through services or domain events, never through each other's tables.
+Each module owns its controller, service, Zod schemas (which also generate the OpenAPI document),
+permission policies and tests. Modules talk to each other through services, never through each other's tables.
+As built, the endpoint names differ in places from this plan; [API.md](API.md) lists the real endpoints.
 
 | Module | Responsibilities | Key endpoints (prefix `/api/v1`) |
 |---|---|---|
-| `auth` | Cognito JWT verification, session cookie exchange, MFA status | `POST /auth/session`, `DELETE /auth/session`, `GET /me` |
+| `auth` | Cognito JWT verification, PKCE code exchange, refresh, logout, first-sign-in linking | `POST /auth/token`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me` |
 | `organizations` | Org profile, company settings, GST registration, bank details, logo | `/organizations/current`, `/settings/*` |
 | `users` / `rbac` | Users, invitations, roles, permissions, memberships | `/users`, `/roles`, `/permissions` |
 | `dashboard` | Aggregated KPIs and charts from live data | `/dashboard/summary`, `/dashboard/charts` |
@@ -169,7 +171,8 @@ shared `components/ui` (shadcn), `lib/api` (typed client generated from the Open
 2. **Scope policies** in services: `own` (assigned to me), `team` (my reports), `org` (everything).
    Example: an executive with `lead.read:own` only ever gets `WHERE assigned_to = me`.
 3. **PostgreSQL RLS** on every tenant table: `organization_id = current_setting('app.current_org_id')::uuid`.
-   The API connects as a non-owner role that cannot bypass RLS.
+   Each request's tenant work runs in a transaction that switches to the non-owner role `crm_app`
+   (`set_config('role', 'crm_app', true)`), which cannot bypass RLS. Details: [DATABASE.md](DATABASE.md#6-row-level-security-and-database-roles).
 
 Default role → permission matrix (editable per organisation):
 

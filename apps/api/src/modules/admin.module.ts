@@ -8,7 +8,13 @@ import { UsersService } from './users/users.service';
 
 /** Users, roles, company settings, audit log and notifications. */
 @Module({
-  controllers: [UsersController, RolesController, SettingsController, AuditLogsController, NotificationsController],
+  controllers: [
+    UsersController,
+    RolesController,
+    SettingsController,
+    AuditLogsController,
+    NotificationsController,
+  ],
   providers: [UsersService, RolesService, SettingsService],
   exports: [SettingsService],
 })

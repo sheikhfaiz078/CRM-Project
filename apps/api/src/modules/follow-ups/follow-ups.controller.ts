@@ -27,7 +27,10 @@ const createBody = z
     channel: z.enum(CHANNELS).default('call'),
     remarks: optionalText(2000),
   })
-  .refine((body) => body.leadId || body.customerId, { message: 'leadId or customerId is required', path: ['leadId'] });
+  .refine((body) => body.leadId || body.customerId, {
+    message: 'leadId or customerId is required',
+    path: ['leadId'],
+  });
 const updateBody = z.object({
   assignedToId: z.uuid().optional(),
   priority: z.enum(PRIORITIES).optional(),
@@ -36,7 +39,11 @@ const updateBody = z.object({
 });
 const completeBody = z.object({
   outcome: z.string().trim().min(2).max(2000),
-  leadStatus: z.enum(LEAD_STATUSES).exclude(['new', 'assigned', 'lost']).optional().describe('Also move the lead to this status'),
+  leadStatus: z
+    .enum(LEAD_STATUSES)
+    .exclude(['new', 'assigned', 'lost'])
+    .optional()
+    .describe('Also move the lead to this status'),
   nextFollowUp: z
     .object({ dueAt: isoDateTime, channel: z.enum(CHANNELS).default('call'), remarks: optionalText(2000) })
     .optional()
@@ -46,7 +53,10 @@ const rescheduleBody = z.object({ dueAt: isoDateTime, reason: optionalText(500) 
 const cancelBody = z.object({ reason: optionalText(500) });
 const listQuery = z.object({
   ...pagination,
-  view: z.enum(['today', 'overdue', 'upcoming', 'all']).default('all').describe('Relative to the organisation time zone'),
+  view: z
+    .enum(['today', 'overdue', 'upcoming', 'all'])
+    .default('all')
+    .describe('Relative to the organisation time zone'),
   status: queryList(z.enum(['pending', 'done', 'cancelled'])).optional(),
   assignedToId: z.uuid().optional(),
   leadId: z.uuid().optional(),
@@ -59,7 +69,16 @@ const listQuery = z.object({
 
 const include = {
   assignedTo: { select: { id: true, name: true } },
-  lead: { select: { id: true, leadNumber: true, contactName: true, companyName: true, mobileE164: true, status: true } },
+  lead: {
+    select: {
+      id: true,
+      leadNumber: true,
+      contactName: true,
+      companyName: true,
+      mobileE164: true,
+      status: true,
+    },
+  },
   customer: { select: { id: true, customerNumber: true, name: true } },
 } satisfies Prisma.FollowUpInclude;
 
@@ -94,7 +113,10 @@ export class FollowUpsService {
             assignedToId: query.assignedToId,
             leadId: query.leadId,
             customerId: query.customerId,
-            dueAt: { gte: query.dueFrom ? new Date(query.dueFrom) : undefined, lte: query.dueTo ? new Date(query.dueTo) : undefined },
+            dueAt: {
+              gte: query.dueFrom ? new Date(query.dueFrom) : undefined,
+              lte: query.dueTo ? new Date(query.dueTo) : undefined,
+            },
           },
         ],
       };
@@ -124,7 +146,9 @@ export class FollowUpsService {
         customerId = customerId ?? lead.customerId;
       }
       if (body.customerId) {
-        const customer = await tx.customer.findFirst({ where: { id: body.customerId, organizationId: ctx.organizationId, deletedAt: null } });
+        const customer = await tx.customer.findFirst({
+          where: { id: body.customerId, organizationId: ctx.organizationId, deletedAt: null },
+        });
         if (!customer) throw notFound('Customer');
       }
       const followUp = await tx.followUp.create({
@@ -142,7 +166,14 @@ export class FollowUpsService {
         include,
       });
       if (body.leadId) {
-        await this.leads.activity(tx, ctx, body.leadId, 'follow_up', `Follow-up scheduled for ${body.dueAt} (${body.channel})`, { followUpId: followUp.id });
+        await this.leads.activity(
+          tx,
+          ctx,
+          body.leadId,
+          'follow_up',
+          `Follow-up scheduled for ${body.dueAt} (${body.channel})`,
+          { followUpId: followUp.id },
+        );
         await this.refreshLeadSchedule(tx, body.leadId);
       }
       if (assignee !== ctx.userId) {
@@ -154,7 +185,12 @@ export class FollowUpsService {
           entityId: followUp.id,
         });
       }
-      await this.audit.record(tx, ctx, { action: 'follow_up.created', entityType: 'follow_up', entityId: followUp.id, after: followUp });
+      await this.audit.record(tx, ctx, {
+        action: 'follow_up.created',
+        entityType: 'follow_up',
+        entityId: followUp.id,
+        after: followUp,
+      });
       return followUp;
     });
   }
@@ -166,7 +202,13 @@ export class FollowUpsService {
         await this.assertAssignee(tx, ctx, body.assignedToId);
       }
       const after = await tx.followUp.update({ where: { id }, data: body, include });
-      await this.audit.record(tx, ctx, { action: 'follow_up.updated', entityType: 'follow_up', entityId: id, before, after });
+      await this.audit.record(tx, ctx, {
+        action: 'follow_up.updated',
+        entityType: 'follow_up',
+        entityId: id,
+        before,
+        after,
+      });
       return after;
     });
   }
@@ -197,18 +239,36 @@ export class FollowUpsService {
         });
       }
       if (before.leadId) {
-        await this.leads.activity(tx, ctx, before.leadId, 'follow_up', `Follow-up completed: ${body.outcome}`, { followUpId: id });
-        const lead = await tx.lead.findUniqueOrThrow({ where: { id: before.leadId }, select: { status: true } });
+        await this.leads.activity(
+          tx,
+          ctx,
+          before.leadId,
+          'follow_up',
+          `Follow-up completed: ${body.outcome}`,
+          { followUpId: id },
+        );
+        const lead = await tx.lead.findUniqueOrThrow({
+          where: { id: before.leadId },
+          select: { status: true },
+        });
         await tx.lead.update({
           where: { id: before.leadId },
           data: {
             lastContactedAt: new Date(),
-            status: body.leadStatus ?? (lead.status === 'new' || lead.status === 'assigned' ? 'contacted' : undefined),
+            status:
+              body.leadStatus ??
+              (lead.status === 'new' || lead.status === 'assigned' ? 'contacted' : undefined),
           },
         });
         await this.refreshLeadSchedule(tx, before.leadId);
       }
-      await this.audit.record(tx, ctx, { action: 'follow_up.completed', entityType: 'follow_up', entityId: id, before, after: done });
+      await this.audit.record(tx, ctx, {
+        action: 'follow_up.completed',
+        entityType: 'follow_up',
+        entityId: id,
+        before,
+        after: done,
+      });
       return { followUp: done, next };
     });
   }
@@ -222,10 +282,23 @@ export class FollowUpsService {
         include,
       });
       if (before.leadId) {
-        await this.leads.activity(tx, ctx, before.leadId, 'follow_up', `Follow-up moved to ${body.dueAt}${body.reason ? `: ${body.reason}` : ''}`, { followUpId: id });
+        await this.leads.activity(
+          tx,
+          ctx,
+          before.leadId,
+          'follow_up',
+          `Follow-up moved to ${body.dueAt}${body.reason ? `: ${body.reason}` : ''}`,
+          { followUpId: id },
+        );
         await this.refreshLeadSchedule(tx, before.leadId);
       }
-      await this.audit.record(tx, ctx, { action: 'follow_up.rescheduled', entityType: 'follow_up', entityId: id, before, after });
+      await this.audit.record(tx, ctx, {
+        action: 'follow_up.rescheduled',
+        entityType: 'follow_up',
+        entityId: id,
+        before,
+        after,
+      });
       return after;
     });
   }
@@ -233,11 +306,21 @@ export class FollowUpsService {
   cancel(ctx: AuthContext, id: string, body: z.infer<typeof cancelBody>) {
     return this.db.run(ctx.organizationId, async (tx) => {
       const before = await this.pending(tx, ctx, id);
-      const after = await tx.followUp.update({ where: { id }, data: { status: 'cancelled', outcome: body.reason }, include });
+      const after = await tx.followUp.update({
+        where: { id },
+        data: { status: 'cancelled', outcome: body.reason },
+        include,
+      });
       if (before.leadId) {
         await this.refreshLeadSchedule(tx, before.leadId);
       }
-      await this.audit.record(tx, ctx, { action: 'follow_up.cancelled', entityType: 'follow_up', entityId: id, before, after });
+      await this.audit.record(tx, ctx, {
+        action: 'follow_up.cancelled',
+        entityType: 'follow_up',
+        entityId: id,
+        before,
+        after,
+      });
       return after;
     });
   }
@@ -252,9 +335,19 @@ export class FollowUpsService {
     await tx.lead.update({ where: { id: leadId }, data: { nextFollowUpAt: next?.dueAt ?? null } });
   }
 
-  private async find(tx: Tx, ctx: AuthContext, id: string, permission: 'follow_up.read' | 'follow_up.manage') {
+  private async find(
+    tx: Tx,
+    ctx: AuthContext,
+    id: string,
+    permission: 'follow_up.read' | 'follow_up.manage',
+  ) {
     const followUp = await tx.followUp.findFirst({
-      where: { AND: [{ id, organizationId: ctx.organizationId }, await this.scopes.ownerWhere(tx, ctx, permission, 'assignedToId')] },
+      where: {
+        AND: [
+          { id, organizationId: ctx.organizationId },
+          await this.scopes.ownerWhere(tx, ctx, permission, 'assignedToId'),
+        ],
+      },
       include,
     });
     if (!followUp) {
@@ -316,15 +409,25 @@ export class FollowUpsController {
   @Patch(':id')
   @RequirePermission('follow_up.manage')
   @ApiOperation({ summary: 'Change assignee, priority, channel or remarks' })
-  update(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: IdParam, @Body({ schema: updateBody }) body: z.infer<typeof updateBody>) {
+  update(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: idParam }) params: IdParam,
+    @Body({ schema: updateBody }) body: z.infer<typeof updateBody>,
+  ) {
     return this.followUps.update(ctx, params.id, body);
   }
 
   @Post(':id/complete')
   @RequirePermission('follow_up.manage')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Complete with an outcome; optionally update the lead and schedule the next follow-up' })
-  complete(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: IdParam, @Body({ schema: completeBody }) body: z.infer<typeof completeBody>) {
+  @ApiOperation({
+    summary: 'Complete with an outcome; optionally update the lead and schedule the next follow-up',
+  })
+  complete(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: idParam }) params: IdParam,
+    @Body({ schema: completeBody }) body: z.infer<typeof completeBody>,
+  ) {
     return this.followUps.complete(ctx, params.id, body);
   }
 
@@ -332,7 +435,11 @@ export class FollowUpsController {
   @RequirePermission('follow_up.manage')
   @HttpCode(200)
   @ApiOperation({ summary: 'Move a pending follow-up to a new time' })
-  reschedule(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: IdParam, @Body({ schema: rescheduleBody }) body: z.infer<typeof rescheduleBody>) {
+  reschedule(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: idParam }) params: IdParam,
+    @Body({ schema: rescheduleBody }) body: z.infer<typeof rescheduleBody>,
+  ) {
     return this.followUps.reschedule(ctx, params.id, body);
   }
 
@@ -340,7 +447,11 @@ export class FollowUpsController {
   @RequirePermission('follow_up.manage')
   @HttpCode(200)
   @ApiOperation({ summary: 'Cancel a pending follow-up' })
-  cancel(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: IdParam, @Body({ schema: cancelBody }) body: z.infer<typeof cancelBody>) {
+  cancel(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: idParam }) params: IdParam,
+    @Body({ schema: cancelBody }) body: z.infer<typeof cancelBody>,
+  ) {
     return this.followUps.cancel(ctx, params.id, body);
   }
 }

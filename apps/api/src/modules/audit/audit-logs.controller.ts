@@ -27,7 +27,9 @@ export class AuditLogsController {
 
   @Get()
   @RequirePermission('audit.read')
-  @ApiOperation({ summary: 'Search the append-only audit trail (who changed what, with before/after values)' })
+  @ApiOperation({
+    summary: 'Search the append-only audit trail (who changed what, with before/after values)',
+  })
   list(@Ctx() ctx: AuthContext, @Query({ schema: auditQuery }) query: z.infer<typeof auditQuery>) {
     return this.db.run(ctx.organizationId, async (tx) => {
       const where: Prisma.AuditLogWhereInput = {

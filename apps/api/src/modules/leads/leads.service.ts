@@ -155,7 +155,12 @@ export class LeadsService {
         await this.applyAssignment(tx, ctx, lead, assignee, 'manual');
       }
       const created = await tx.lead.findUniqueOrThrow({ where: { id: lead.id }, include: leadInclude });
-      await this.audit.record(tx, ctx, { action: 'lead.created', entityType: 'lead', entityId: lead.id, after: created });
+      await this.audit.record(tx, ctx, {
+        action: 'lead.created',
+        entityType: 'lead',
+        entityId: lead.id,
+        after: created,
+      });
       return created;
     });
   }
@@ -190,7 +195,13 @@ export class LeadsService {
         data: { ...fields, ...contactColumns({ mobile, whatsapp }) },
         include: leadInclude,
       });
-      await this.audit.record(tx, ctx, { action: 'lead.updated', entityType: 'lead', entityId: id, before, after });
+      await this.audit.record(tx, ctx, {
+        action: 'lead.updated',
+        entityType: 'lead',
+        entityId: id,
+        before,
+        after,
+      });
       return after;
     });
   }
@@ -213,12 +224,25 @@ export class LeadsService {
         },
         include: leadInclude,
       });
-      await this.activity(tx, ctx, id, 'status_change', body.note ?? `Status changed from ${before.status} to ${body.status}`, {
-        from: before.status,
-        to: body.status,
-        lostReason: body.lostReason ?? undefined,
+      await this.activity(
+        tx,
+        ctx,
+        id,
+        'status_change',
+        body.note ?? `Status changed from ${before.status} to ${body.status}`,
+        {
+          from: before.status,
+          to: body.status,
+          lostReason: body.lostReason ?? undefined,
+        },
+      );
+      await this.audit.record(tx, ctx, {
+        action: 'lead.status_changed',
+        entityType: 'lead',
+        entityId: id,
+        before,
+        after,
       });
-      await this.audit.record(tx, ctx, { action: 'lead.status_changed', entityType: 'lead', entityId: id, before, after });
       return after;
     });
   }
@@ -240,7 +264,13 @@ export class LeadsService {
       await this.assertCanAssignTo(tx, ctx, 'lead.assign', body.userId);
       await this.applyAssignment(tx, ctx, lead, body.userId, 'manual', body.note ?? undefined);
       const after = await tx.lead.findUniqueOrThrow({ where: { id }, include: leadInclude });
-      await this.audit.record(tx, ctx, { action: 'lead.assigned', entityType: 'lead', entityId: id, before: lead, after });
+      await this.audit.record(tx, ctx, {
+        action: 'lead.assigned',
+        entityType: 'lead',
+        entityId: id,
+        before: lead,
+        after,
+      });
       return after;
     });
   }
@@ -259,7 +289,10 @@ export class LeadsService {
             continue;
           }
           if (lead.assignedToId) {
-            skipped.push({ leadId, reason: lead.assignedToId === body.userId ? 'ALREADY_ASSIGNED' : 'USE_TRANSFER' });
+            skipped.push({
+              leadId,
+              reason: lead.assignedToId === body.userId ? 'ALREADY_ASSIGNED' : 'USE_TRANSFER',
+            });
             continue;
           }
           await this.applyAssignment(tx, ctx, lead, body.userId, 'manual');
@@ -409,7 +442,10 @@ export class LeadsService {
       await this.findVisible(tx, ctx, id, 'lead.read');
       return tx.leadAssignment.findMany({
         where: { organizationId: ctx.organizationId, leadId: id },
-        include: { user: { select: { id: true, name: true } }, assignedBy: { select: { id: true, name: true } } },
+        include: {
+          user: { select: { id: true, name: true } },
+          assignedBy: { select: { id: true, name: true } },
+        },
         orderBy: { assignedAt: 'desc' },
       });
     });
@@ -437,7 +473,12 @@ export class LeadsService {
         createdAt: rangeOf(query),
       };
       const [rows, total] = await Promise.all([
-        tx.leadTransfer.findMany({ where, include: transferInclude, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], ...pageArgs(query) }),
+        tx.leadTransfer.findMany({
+          where,
+          include: transferInclude,
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          ...pageArgs(query),
+        }),
         tx.leadTransfer.count({ where }),
       ]);
       return toPage(rows, total, query);
@@ -508,7 +549,9 @@ export class LeadsService {
     return this.db.run(ctx.organizationId, async (tx) => {
       const lead = await this.findVisible(tx, ctx, id, 'lead.update');
       if (lead.customerId) {
-        throw conflict('ALREADY_CONVERTED', 'This lead is already linked to a customer', { customerId: lead.customerId });
+        throw conflict('ALREADY_CONVERTED', 'This lead is already linked to a customer', {
+          customerId: lead.customerId,
+        });
       }
       let customerId = body.customerId;
       if (customerId) {
@@ -527,11 +570,15 @@ export class LeadsService {
             select: { id: true, customerNumber: true, name: true },
           });
           if (existing) {
-            throw conflict('DUPLICATE_CUSTOMER', 'A customer with the same mobile or e-mail exists; link it instead', {
-              customerId: existing.id,
-              customerNumber: existing.customerNumber,
-              name: existing.name,
-            });
+            throw conflict(
+              'DUPLICATE_CUSTOMER',
+              'A customer with the same mobile or e-mail exists; link it instead',
+              {
+                customerId: existing.id,
+                customerNumber: existing.customerNumber,
+                name: existing.name,
+              },
+            );
           }
         }
         const customer = await this.customers.createInTx(
@@ -548,24 +595,50 @@ export class LeadsService {
             country: lead.country,
           },
           lead.companyName
-            ? [{ name: lead.contactName, mobile: lead.mobileE164, email: lead.email, isPrimary: true, designation: null }]
+            ? [
+                {
+                  name: lead.contactName,
+                  mobile: lead.mobileE164,
+                  email: lead.email,
+                  isPrimary: true,
+                  designation: null,
+                },
+              ]
             : [],
         );
         customerId = customer.id;
-        await this.audit.record(tx, ctx, { action: 'customer.created', entityType: 'customer', entityId: customer.id, after: customer });
+        await this.audit.record(tx, ctx, {
+          action: 'customer.created',
+          entityType: 'customer',
+          entityId: customer.id,
+          after: customer,
+        });
       }
       await tx.lead.update({ where: { id }, data: { customerId } });
       await tx.followUp.updateMany({ where: { leadId: id, customerId: null }, data: { customerId } });
       await this.activity(tx, ctx, id, 'system', 'Linked to customer', { customerId });
       const after = await tx.lead.findUniqueOrThrow({ where: { id }, include: leadInclude });
-      await this.audit.record(tx, ctx, { action: 'lead.converted', entityType: 'lead', entityId: id, before: lead, after });
+      await this.audit.record(tx, ctx, {
+        action: 'lead.converted',
+        entityType: 'lead',
+        entityId: id,
+        before: lead,
+        after,
+      });
       return after;
     });
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────────
 
-  activity(tx: Tx, actor: Actor, leadId: string, type: LeadActivityType, summary: string, data?: Record<string, unknown>) {
+  activity(
+    tx: Tx,
+    actor: Actor,
+    leadId: string,
+    type: LeadActivityType,
+    summary: string,
+    data?: Record<string, unknown>,
+  ) {
     return tx.leadActivity.create({
       data: {
         organizationId: actor.organizationId,
@@ -615,18 +688,33 @@ export class LeadsService {
     }
   }
 
-  private async assertReferences(tx: Tx, organizationId: string, body: { productId?: string | null; customerId?: string | null }) {
+  private async assertReferences(
+    tx: Tx,
+    organizationId: string,
+    body: { productId?: string | null; customerId?: string | null },
+  ) {
     if (body.productId) {
-      const product = await tx.product.findFirst({ where: { id: body.productId, organizationId, deletedAt: null }, select: { id: true } });
+      const product = await tx.product.findFirst({
+        where: { id: body.productId, organizationId, deletedAt: null },
+        select: { id: true },
+      });
       if (!product) throw notFound('Product');
     }
     if (body.customerId) {
-      const customer = await tx.customer.findFirst({ where: { id: body.customerId, organizationId, deletedAt: null }, select: { id: true } });
+      const customer = await tx.customer.findFirst({
+        where: { id: body.customerId, organizationId, deletedAt: null },
+        select: { id: true },
+      });
       if (!customer) throw notFound('Customer');
     }
   }
 
-  private async assertNoOpenDuplicate(tx: Tx, organizationId: string, mobile: string | null, email: string | null) {
+  private async assertNoOpenDuplicate(
+    tx: Tx,
+    organizationId: string,
+    mobile: string | null,
+    email: string | null,
+  ) {
     const conditions: Prisma.LeadWhereInput[] = [];
     if (mobile) conditions.push({ mobileE164: mobile });
     if (email) conditions.push({ email });
@@ -636,10 +724,14 @@ export class LeadsService {
       select: { id: true, leadNumber: true, assignedToId: true },
     });
     if (existing) {
-      throw conflict('DUPLICATE_LEAD', `An open lead (${existing.leadNumber}) already has this mobile or e-mail`, {
-        leadId: existing.id,
-        leadNumber: existing.leadNumber,
-      });
+      throw conflict(
+        'DUPLICATE_LEAD',
+        `An open lead (${existing.leadNumber}) already has this mobile or e-mail`,
+        {
+          leadId: existing.id,
+          leadNumber: existing.leadNumber,
+        },
+      );
     }
   }
 }

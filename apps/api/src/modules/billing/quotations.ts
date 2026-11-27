@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, HttpCode, Injectable, Param, Patch, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Injectable,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Prisma, Quotation } from '@crm/db';
 import { z } from 'zod';
@@ -13,7 +24,13 @@ import { ScopeService } from '../access/scope.service';
 import { AuditService } from '../core/audit.service';
 import { financialYear, formatDocumentNumber, NumberingService } from '../core/numbering';
 import { LeadsService } from '../leads/leads.service';
-import { DocumentBuilder, documentInput, inputsFromItems, previewInput, type BuiltDocument } from './document-builder';
+import {
+  DocumentBuilder,
+  documentInput,
+  inputsFromItems,
+  previewInput,
+  type BuiltDocument,
+} from './document-builder';
 import { ProformaService } from './proforma';
 import { TaxInvoicesService } from './tax-invoices';
 
@@ -26,7 +43,10 @@ export const createQuotationBody = documentInput.extend({
   validUntil: isoDate.optional().describe('Defaults to the company validity period'),
   paymentTerms: optionalText(2000),
 });
-const updateQuotationBody = createQuotationBody.omit({ customerId: true }).partial().extend({ customerId: z.uuid().optional() });
+const updateQuotationBody = createQuotationBody
+  .omit({ customerId: true })
+  .partial()
+  .extend({ customerId: z.uuid().optional() });
 const rejectBody = z.object({ reason: z.string().trim().min(3).max(1000) });
 const listQuery = z.object({
   ...pagination,
@@ -37,7 +57,10 @@ const listQuery = z.object({
   ownerId: z.uuid().optional(),
   from: isoDate.optional(),
   to: isoDate.optional(),
-  sort: sortParam(['quotationDate', 'createdAt', 'grandTotal', 'quotationNumber', 'validUntil'], '-createdAt'),
+  sort: sortParam(
+    ['quotationDate', 'createdAt', 'grandTotal', 'quotationNumber', 'validUntil'],
+    '-createdAt',
+  ),
 });
 
 const include = {
@@ -83,16 +106,28 @@ export class QuotationsService {
             leadId: query.leadId,
             ownerId: query.ownerId,
             quotationNumber: query.q ? { contains: query.q.toUpperCase() } : undefined,
-            quotationDate: { gte: query.from ? dateOnly(query.from) : undefined, lte: query.to ? dateOnly(query.to) : undefined },
+            quotationDate: {
+              gte: query.from ? dateOnly(query.from) : undefined,
+              lte: query.to ? dateOnly(query.to) : undefined,
+            },
           },
         ],
       };
       const [rows, total] = await Promise.all([
-        tx.quotation.findMany({ where, include: { ...include, items: false }, orderBy: toOrderBy(query.sort), ...pageArgs(query) }),
+        tx.quotation.findMany({
+          where,
+          include: { ...include, items: false },
+          orderBy: toOrderBy(query.sort),
+          ...pageArgs(query),
+        }),
         tx.quotation.count({ where }),
       ]);
       const today = localDate(new Date(), ctx.timezone);
-      return toPage(rows.map((q) => this.present(q, today)), total, query);
+      return toPage(
+        rows.map((q) => this.present(q, today)),
+        total,
+        query,
+      );
     });
   }
 
@@ -144,11 +179,23 @@ export class QuotationsService {
         include,
       });
       if (quotation.leadId) {
-        await this.leads.activity(tx, ctx, quotation.leadId, 'quotation', `Quotation ${quotation.quotationNumber} drafted (${quotation.grandTotal.toString()})`, {
-          quotationId: quotation.id,
-        });
+        await this.leads.activity(
+          tx,
+          ctx,
+          quotation.leadId,
+          'quotation',
+          `Quotation ${quotation.quotationNumber} drafted (${quotation.grandTotal.toString()})`,
+          {
+            quotationId: quotation.id,
+          },
+        );
       }
-      await this.audit.record(tx, ctx, { action: 'quotation.created', entityType: 'quotation', entityId: quotation.id, after: quotation });
+      await this.audit.record(tx, ctx, {
+        action: 'quotation.created',
+        entityType: 'quotation',
+        entityId: quotation.id,
+        after: quotation,
+      });
       return quotation;
     });
   }
@@ -156,10 +203,15 @@ export class QuotationsService {
   update(ctx: AuthContext, id: string, body: z.infer<typeof updateQuotationBody>) {
     return this.db.run(ctx.organizationId, async (tx) => {
       const before = await this.find(tx, ctx, id, 'quotation.manage');
-      this.assertStatus(before, ['draft'], 'Only draft quotations can be edited; revise a sent quotation instead');
+      this.assertStatus(
+        before,
+        ['draft'],
+        'Only draft quotations can be edited; revise a sent quotation instead',
+      );
       const built = await this.builder.build(tx, ctx.organizationId, {
         customerId: body.customerId ?? before.customerId,
-        placeOfSupplyState: body.placeOfSupplyState ?? (body.customerId ? undefined : before.placeOfSupplyState),
+        placeOfSupplyState:
+          body.placeOfSupplyState ?? (body.customerId ? undefined : before.placeOfSupplyState),
         items: body.items ?? inputsFromItems(before.items),
         overallDiscountType: body.overallDiscountType ?? before.overallDiscountType,
         overallDiscountValue: body.overallDiscountValue ?? before.overallDiscountValue.toString(),
@@ -184,7 +236,13 @@ export class QuotationsService {
         },
         include,
       });
-      await this.audit.record(tx, ctx, { action: 'quotation.updated', entityType: 'quotation', entityId: id, before, after });
+      await this.audit.record(tx, ctx, {
+        action: 'quotation.updated',
+        entityType: 'quotation',
+        entityId: id,
+        before,
+        after,
+      });
       return after;
     });
   }
@@ -197,7 +255,12 @@ export class QuotationsService {
         throw unprocessable('REVISION_DRAFT', 'A revision cannot be deleted; edit or send it instead');
       }
       await tx.quotation.delete({ where: { id } });
-      await this.audit.record(tx, ctx, { action: 'quotation.deleted', entityType: 'quotation', entityId: id, before });
+      await this.audit.record(tx, ctx, {
+        action: 'quotation.deleted',
+        entityType: 'quotation',
+        entityId: id,
+        before,
+      });
     });
   }
 
@@ -205,11 +268,21 @@ export class QuotationsService {
   send(ctx: AuthContext, id: string) {
     return this.transition(ctx, id, ['draft'], 'sent', async (tx, quotation) => {
       if (quotation.leadId) {
-        const lead = await tx.lead.findUniqueOrThrow({ where: { id: quotation.leadId }, select: { status: true } });
+        const lead = await tx.lead.findUniqueOrThrow({
+          where: { id: quotation.leadId },
+          select: { status: true },
+        });
         if (['new', 'assigned', 'contacted', 'interested', 'follow_up'].includes(lead.status)) {
           await tx.lead.update({ where: { id: quotation.leadId }, data: { status: 'quotation_sent' } });
         }
-        await this.leads.activity(tx, ctx, quotation.leadId, 'quotation', `Quotation ${quotation.quotationNumber} sent`, { quotationId: id });
+        await this.leads.activity(
+          tx,
+          ctx,
+          quotation.leadId,
+          'quotation',
+          `Quotation ${quotation.quotationNumber} sent`,
+          { quotationId: id },
+        );
       }
       return { sentAt: new Date() };
     });
@@ -218,7 +291,14 @@ export class QuotationsService {
   accept(ctx: AuthContext, id: string) {
     return this.transition(ctx, id, ['sent'], 'accepted', async (tx, quotation) => {
       if (quotation.leadId) {
-        await this.leads.activity(tx, ctx, quotation.leadId, 'quotation', `Quotation ${quotation.quotationNumber} accepted`, { quotationId: id });
+        await this.leads.activity(
+          tx,
+          ctx,
+          quotation.leadId,
+          'quotation',
+          `Quotation ${quotation.quotationNumber} accepted`,
+          { quotationId: id },
+        );
       }
       return { decidedAt: new Date() };
     });
@@ -227,7 +307,14 @@ export class QuotationsService {
   reject(ctx: AuthContext, id: string, reason: string) {
     return this.transition(ctx, id, ['sent'], 'rejected', async (tx, quotation) => {
       if (quotation.leadId) {
-        await this.leads.activity(tx, ctx, quotation.leadId, 'quotation', `Quotation ${quotation.quotationNumber} rejected: ${reason}`, { quotationId: id });
+        await this.leads.activity(
+          tx,
+          ctx,
+          quotation.leadId,
+          'quotation',
+          `Quotation ${quotation.quotationNumber} rejected: ${reason}`,
+          { quotationId: id },
+        );
       }
       return { decidedAt: new Date(), rejectionReason: reason };
     });
@@ -241,7 +328,11 @@ export class QuotationsService {
   revise(ctx: AuthContext, id: string) {
     return this.db.run(ctx.organizationId, async (tx) => {
       const before = await this.find(tx, ctx, id, 'quotation.manage');
-      this.assertStatus(before, ['sent', 'rejected', 'expired'], 'Only sent, rejected or expired quotations can be revised');
+      this.assertStatus(
+        before,
+        ['sent', 'rejected', 'expired'],
+        'Only sent, rejected or expired quotations can be revised',
+      );
       const built = await this.builder.build(tx, ctx.organizationId, {
         customerId: before.customerId,
         placeOfSupplyState: before.placeOfSupplyState,
@@ -270,7 +361,13 @@ export class QuotationsService {
         },
         include,
       });
-      await this.audit.record(tx, ctx, { action: 'quotation.revised', entityType: 'quotation', entityId: revision.id, before, after: revision });
+      await this.audit.record(tx, ctx, {
+        action: 'quotation.revised',
+        entityType: 'quotation',
+        entityId: revision.id,
+        before,
+        after: revision,
+      });
       return revision;
     });
   }
@@ -301,7 +398,11 @@ export class QuotationsService {
     }
     return this.db.run(ctx.organizationId, async (tx) => {
       const quotation = await this.find(tx, ctx, id, 'quotation.read');
-      this.assertStatus(quotation, ['accepted'], 'Only accepted quotations can be converted to a tax invoice');
+      this.assertStatus(
+        quotation,
+        ['accepted'],
+        'Only accepted quotations can be converted to a tax invoice',
+      );
       return this.invoices.createDraft(tx, ctx, {
         customerId: quotation.customerId,
         placeOfSupplyState: quotation.placeOfSupplyState,
@@ -327,15 +428,35 @@ export class QuotationsService {
     return this.db.run(ctx.organizationId, async (tx) => {
       const before = await this.find(tx, ctx, id, 'quotation.manage');
       this.assertStatus(before, from, `Only ${from.join(' or ')} quotations can become ${to}`);
-      const after = await tx.quotation.update({ where: { id }, data: { status: to, ...(await extra(tx, before)) }, include });
-      await this.audit.record(tx, ctx, { action: `quotation.${to}`, entityType: 'quotation', entityId: id, before, after });
+      const after = await tx.quotation.update({
+        where: { id },
+        data: { status: to, ...(await extra(tx, before)) },
+        include,
+      });
+      await this.audit.record(tx, ctx, {
+        action: `quotation.${to}`,
+        entityType: 'quotation',
+        entityId: id,
+        before,
+        after,
+      });
       return after;
     });
   }
 
-  private async find(tx: Tx, ctx: AuthContext, id: string, permission: 'quotation.read' | 'quotation.manage') {
+  private async find(
+    tx: Tx,
+    ctx: AuthContext,
+    id: string,
+    permission: 'quotation.read' | 'quotation.manage',
+  ) {
     const quotation = await tx.quotation.findFirst({
-      where: { AND: [{ id, organizationId: ctx.organizationId }, await this.scopes.ownerWhere(tx, ctx, permission, 'ownerId')] },
+      where: {
+        AND: [
+          { id, organizationId: ctx.organizationId },
+          await this.scopes.ownerWhere(tx, ctx, permission, 'ownerId'),
+        ],
+      },
       include,
     });
     if (!quotation) {
@@ -344,7 +465,11 @@ export class QuotationsService {
     return quotation;
   }
 
-  private assertStatus(quotation: Pick<Quotation, 'status'>, allowed: Quotation['status'][], message: string) {
+  private assertStatus(
+    quotation: Pick<Quotation, 'status'>,
+    allowed: Quotation['status'][],
+    message: string,
+  ) {
     if (!allowed.includes(quotation.status)) {
       throw conflict('INVALID_STATUS', message, { status: quotation.status });
     }
@@ -354,7 +479,9 @@ export class QuotationsService {
     if (!ownerId || ownerId === ctx.userId) {
       return ctx.userId;
     }
-    const member = await tx.membership.findFirst({ where: { organizationId: ctx.organizationId, userId: ownerId, status: 'active' } });
+    const member = await tx.membership.findFirst({
+      where: { organizationId: ctx.organizationId, userId: ownerId, status: 'active' },
+    });
     if (!member) {
       throw unprocessable('INVALID_OWNER', 'The owner must be an active member');
     }
@@ -378,7 +505,10 @@ export class QuotationsService {
   }
 
   private present<T extends Pick<Quotation, 'status' | 'validUntil'>>(quotation: T, today: string) {
-    return { ...quotation, isExpired: quotation.status === 'sent' && (toDay(quotation.validUntil) ?? today) < today };
+    return {
+      ...quotation,
+      isExpired: quotation.status === 'sent' && (toDay(quotation.validUntil) ?? today) < today,
+    };
   }
 }
 
@@ -407,7 +537,10 @@ export class QuotationsController {
   @Post()
   @RequirePermission('quotation.manage')
   @ApiOperation({ summary: 'Create a draft quotation; GST is calculated on the server' })
-  create(@Ctx() ctx: AuthContext, @Body({ schema: createQuotationBody }) body: z.infer<typeof createQuotationBody>) {
+  create(
+    @Ctx() ctx: AuthContext,
+    @Body({ schema: createQuotationBody }) body: z.infer<typeof createQuotationBody>,
+  ) {
     return this.quotations.create(ctx, body);
   }
 
@@ -421,7 +554,11 @@ export class QuotationsController {
   @Patch(':id')
   @RequirePermission('quotation.manage')
   @ApiOperation({ summary: 'Edit a draft quotation (lines are replaced and recalculated)' })
-  update(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: IdParam, @Body({ schema: updateQuotationBody }) body: z.infer<typeof updateQuotationBody>) {
+  update(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: idParam }) params: IdParam,
+    @Body({ schema: updateQuotationBody }) body: z.infer<typeof updateQuotationBody>,
+  ) {
     return this.quotations.update(ctx, params.id, body);
   }
 
@@ -453,7 +590,11 @@ export class QuotationsController {
   @RequirePermission('quotation.manage')
   @HttpCode(200)
   @ApiOperation({ summary: 'Record that the customer rejected, with a reason' })
-  reject(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: IdParam, @Body({ schema: rejectBody }) body: z.infer<typeof rejectBody>) {
+  reject(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: idParam }) params: IdParam,
+    @Body({ schema: rejectBody }) body: z.infer<typeof rejectBody>,
+  ) {
     return this.quotations.reject(ctx, params.id, body.reason);
   }
 
@@ -474,7 +615,9 @@ export class QuotationsController {
 
   @Post(':id/convert-to-proforma')
   @RequirePermission('quotation.read')
-  @ApiOperation({ summary: 'Create a draft proforma invoice from a sent or accepted quotation (needs proforma.manage)' })
+  @ApiOperation({
+    summary: 'Create a draft proforma invoice from a sent or accepted quotation (needs proforma.manage)',
+  })
   toProforma(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: IdParam) {
     return this.quotations.convertToProforma(ctx, params.id);
   }

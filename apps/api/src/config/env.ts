@@ -80,7 +80,11 @@ const envSchema = z
   })
   .superRefine((env, ctx) => {
     if (env.AUTH_TEST_JWKS && env.NODE_ENV !== 'test') {
-      ctx.addIssue({ code: 'custom', path: ['AUTH_TEST_JWKS'], message: 'is only allowed when NODE_ENV=test' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['AUTH_TEST_JWKS'],
+        message: 'is only allowed when NODE_ENV=test',
+      });
     }
     if (env.NODE_ENV === 'production') {
       for (const key of ['COGNITO_USER_POOL_ID', 'COGNITO_CLIENT_ID', 'COGNITO_DOMAIN'] as const) {
@@ -89,7 +93,11 @@ const envSchema = z
         }
       }
       if (env.DATABASE_SSL === 'disable') {
-        ctx.addIssue({ code: 'custom', path: ['DATABASE_SSL'], message: 'must not be "disable" in production' });
+        ctx.addIssue({
+          code: 'custom',
+          path: ['DATABASE_SSL'],
+          message: 'must not be "disable" in production',
+        });
       }
     }
     if (env.DATABASE_SSL === 'verify-full' && !env.DATABASE_SSL_CA_FILE) {

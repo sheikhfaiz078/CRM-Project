@@ -91,7 +91,12 @@ export class ProductsService {
       const category = await tx.productCategory.create({
         data: { organizationId: ctx.organizationId, name: body.name, parentId: body.parentId ?? null },
       });
-      await this.audit.record(tx, ctx, { action: 'product_category.created', entityType: 'product_category', entityId: category.id, after: category });
+      await this.audit.record(tx, ctx, {
+        action: 'product_category.created',
+        entityType: 'product_category',
+        entityId: category.id,
+        after: category,
+      });
       return category;
     });
   }
@@ -105,8 +110,17 @@ export class ProductsService {
           throw unprocessable('INVALID_PARENT', 'A category cannot be placed inside itself');
         }
       }
-      const after = await tx.productCategory.update({ where: { id }, data: { name: body.name, parentId: body.parentId } });
-      await this.audit.record(tx, ctx, { action: 'product_category.updated', entityType: 'product_category', entityId: id, before, after });
+      const after = await tx.productCategory.update({
+        where: { id },
+        data: { name: body.name, parentId: body.parentId },
+      });
+      await this.audit.record(tx, ctx, {
+        action: 'product_category.updated',
+        entityType: 'product_category',
+        entityId: id,
+        before,
+        after,
+      });
       return after;
     });
   }
@@ -122,7 +136,12 @@ export class ProductsService {
         throw conflict('CATEGORY_IN_USE', 'Move or delete its subcategories and products first');
       }
       await tx.productCategory.update({ where: { id }, data: { deletedAt: new Date() } });
-      await this.audit.record(tx, ctx, { action: 'product_category.deleted', entityType: 'product_category', entityId: id, before });
+      await this.audit.record(tx, ctx, {
+        action: 'product_category.deleted',
+        entityType: 'product_category',
+        entityId: id,
+        before,
+      });
     });
   }
 
@@ -165,7 +184,9 @@ export class ProductsService {
   }
 
   get(ctx: AuthContext, id: string) {
-    return this.db.run(ctx.organizationId, async (tx) => presentProduct(ctx, await this.findProduct(tx, ctx, id, true)));
+    return this.db.run(ctx.organizationId, async (tx) =>
+      presentProduct(ctx, await this.findProduct(tx, ctx, id, true)),
+    );
   }
 
   create(ctx: AuthContext, body: z.infer<typeof productBody>) {
@@ -184,9 +205,17 @@ export class ProductsService {
             ? { create: specifications.map((spec) => ({ ...spec, organizationId: ctx.organizationId })) }
             : undefined,
         },
-        include: { category: { select: { id: true, name: true } }, specifications: { orderBy: { sortOrder: 'asc' } } },
+        include: {
+          category: { select: { id: true, name: true } },
+          specifications: { orderBy: { sortOrder: 'asc' } },
+        },
       });
-      await this.audit.record(tx, ctx, { action: 'product.created', entityType: 'product', entityId: product.id, after: product });
+      await this.audit.record(tx, ctx, {
+        action: 'product.created',
+        entityType: 'product',
+        entityId: product.id,
+        after: product,
+      });
       return presentProduct(ctx, product);
     });
   }
@@ -201,14 +230,26 @@ export class ProductsService {
         await this.assertSkuFree(tx, ctx, body.sku);
       }
       if (body.purchasePrice !== undefined && !this.scopes.has(ctx, 'product.cost.read')) {
-        throw unprocessable('COST_PERMISSION_REQUIRED', 'Changing the purchase price requires product.cost.read');
+        throw unprocessable(
+          'COST_PERMISSION_REQUIRED',
+          'Changing the purchase price requires product.cost.read',
+        );
       }
       const after = await tx.product.update({
         where: { id },
         data: body,
-        include: { category: { select: { id: true, name: true } }, specifications: { orderBy: { sortOrder: 'asc' } } },
+        include: {
+          category: { select: { id: true, name: true } },
+          specifications: { orderBy: { sortOrder: 'asc' } },
+        },
       });
-      await this.audit.record(tx, ctx, { action: 'product.updated', entityType: 'product', entityId: id, before, after });
+      await this.audit.record(tx, ctx, {
+        action: 'product.updated',
+        entityType: 'product',
+        entityId: id,
+        before,
+        after,
+      });
       return presentProduct(ctx, after);
     });
   }
@@ -218,7 +259,12 @@ export class ProductsService {
       const before = await this.findProduct(tx, ctx, id, false);
       // Soft delete: documents keep their own snapshot of the product.
       await tx.product.update({ where: { id }, data: { deletedAt: new Date(), isActive: false } });
-      await this.audit.record(tx, ctx, { action: 'product.deleted', entityType: 'product', entityId: id, before });
+      await this.audit.record(tx, ctx, {
+        action: 'product.deleted',
+        entityType: 'product',
+        entityId: id,
+        before,
+      });
     });
   }
 
@@ -227,7 +273,10 @@ export class ProductsService {
   listSpecifications(ctx: AuthContext, productId: string) {
     return this.db.run(ctx.organizationId, async (tx) => {
       await this.findProduct(tx, ctx, productId, false);
-      return tx.productSpecification.findMany({ where: { productId }, orderBy: [{ sortOrder: 'asc' }, { attribute: 'asc' }] });
+      return tx.productSpecification.findMany({
+        where: { productId },
+        orderBy: [{ sortOrder: 'asc' }, { attribute: 'asc' }],
+      });
     });
   }
 
@@ -243,8 +292,17 @@ export class ProductsService {
       await tx.productSpecification.createMany({
         data: specs.map((spec) => ({ ...spec, productId, organizationId: ctx.organizationId })),
       });
-      const after = await tx.productSpecification.findMany({ where: { productId }, orderBy: [{ sortOrder: 'asc' }, { attribute: 'asc' }] });
-      await this.audit.record(tx, ctx, { action: 'product.specifications_replaced', entityType: 'product', entityId: productId, before, after });
+      const after = await tx.productSpecification.findMany({
+        where: { productId },
+        orderBy: [{ sortOrder: 'asc' }, { attribute: 'asc' }],
+      });
+      await this.audit.record(tx, ctx, {
+        action: 'product.specifications_replaced',
+        entityType: 'product',
+        entityId: productId,
+        before,
+        after,
+      });
       return after;
     });
   }
@@ -252,17 +310,35 @@ export class ProductsService {
   addSpecification(ctx: AuthContext, productId: string, spec: z.infer<typeof specificationBody>) {
     return this.db.run(ctx.organizationId, async (tx) => {
       await this.findProduct(tx, ctx, productId, false);
-      const created = await tx.productSpecification.create({ data: { ...spec, productId, organizationId: ctx.organizationId } });
-      await this.audit.record(tx, ctx, { action: 'product.specification_added', entityType: 'product', entityId: productId, after: created });
+      const created = await tx.productSpecification.create({
+        data: { ...spec, productId, organizationId: ctx.organizationId },
+      });
+      await this.audit.record(tx, ctx, {
+        action: 'product.specification_added',
+        entityType: 'product',
+        entityId: productId,
+        after: created,
+      });
       return created;
     });
   }
 
-  updateSpecification(ctx: AuthContext, productId: string, specId: string, spec: Partial<z.infer<typeof specificationBody>>) {
+  updateSpecification(
+    ctx: AuthContext,
+    productId: string,
+    specId: string,
+    spec: Partial<z.infer<typeof specificationBody>>,
+  ) {
     return this.db.run(ctx.organizationId, async (tx) => {
       const before = await this.findSpecification(tx, ctx, productId, specId);
       const after = await tx.productSpecification.update({ where: { id: specId }, data: spec });
-      await this.audit.record(tx, ctx, { action: 'product.specification_updated', entityType: 'product', entityId: productId, before, after });
+      await this.audit.record(tx, ctx, {
+        action: 'product.specification_updated',
+        entityType: 'product',
+        entityId: productId,
+        before,
+        after,
+      });
       return after;
     });
   }
@@ -271,7 +347,12 @@ export class ProductsService {
     return this.db.run(ctx.organizationId, async (tx) => {
       const before = await this.findSpecification(tx, ctx, productId, specId);
       await tx.productSpecification.delete({ where: { id: specId } });
-      await this.audit.record(tx, ctx, { action: 'product.specification_removed', entityType: 'product', entityId: productId, before });
+      await this.audit.record(tx, ctx, {
+        action: 'product.specification_removed',
+        entityType: 'product',
+        entityId: productId,
+        before,
+      });
     });
   }
 
@@ -281,7 +362,10 @@ export class ProductsService {
     const product = await tx.product.findFirst({
       where: { id, organizationId: ctx.organizationId, deletedAt: null },
       include: withDetails
-        ? { category: { select: { id: true, name: true } }, specifications: { orderBy: { sortOrder: 'asc' } } }
+        ? {
+            category: { select: { id: true, name: true } },
+            specifications: { orderBy: { sortOrder: 'asc' } },
+          }
         : undefined,
     });
     if (!product) {
@@ -291,7 +375,9 @@ export class ProductsService {
   }
 
   private async findCategory(tx: Tx, ctx: AuthContext, id: string) {
-    const category = await tx.productCategory.findFirst({ where: { id, organizationId: ctx.organizationId, deletedAt: null } });
+    const category = await tx.productCategory.findFirst({
+      where: { id, organizationId: ctx.organizationId, deletedAt: null },
+    });
     if (!category) {
       throw notFound('Product category');
     }
@@ -300,7 +386,9 @@ export class ProductsService {
 
   private async findSpecification(tx: Tx, ctx: AuthContext, productId: string, specId: string) {
     await this.findProduct(tx, ctx, productId, false);
-    const spec = await tx.productSpecification.findFirst({ where: { id: specId, productId, organizationId: ctx.organizationId } });
+    const spec = await tx.productSpecification.findFirst({
+      where: { id: specId, productId, organizationId: ctx.organizationId },
+    });
     if (!spec) {
       throw notFound('Specification');
     }

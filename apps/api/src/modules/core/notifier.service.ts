@@ -12,7 +12,12 @@ export interface NotificationInput {
 /** Creates in-app notifications inside the caller's transaction. */
 @Injectable()
 export class Notifier {
-  async notify(tx: Tx, organizationId: string, userIds: (string | null | undefined)[], input: NotificationInput) {
+  async notify(
+    tx: Tx,
+    organizationId: string,
+    userIds: (string | null | undefined)[],
+    input: NotificationInput,
+  ) {
     const recipients = [...new Set(userIds.filter((id): id is string => Boolean(id)))];
     if (recipients.length === 0) {
       return;

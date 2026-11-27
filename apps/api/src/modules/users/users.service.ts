@@ -14,7 +14,11 @@ export const listUsersQuery = z.object({
   q: z.string().trim().max(100).optional(),
   status: z.enum(['active', 'disabled']).optional(),
   roleId: z.uuid().optional(),
-  permission: z.string().max(60).optional().describe('Only members holding this permission, e.g. lead.receive'),
+  permission: z
+    .string()
+    .max(60)
+    .optional()
+    .describe('Only members holding this permission, e.g. lead.receive'),
   sort: sortParam(['name', 'email', 'createdAt'], 'name'),
 });
 export const inviteUserBody = z.object({
@@ -91,7 +95,12 @@ export class UsersService {
         s.field === 'createdAt' ? { createdAt: s.direction } : { user: { [s.field]: s.direction } },
       ) as Prisma.MembershipOrderByWithRelationInput[];
       const [rows, total] = await Promise.all([
-        tx.membership.findMany({ where, select: memberSelect, orderBy: [...orderBy, { id: 'asc' }], ...pageArgs(query) }),
+        tx.membership.findMany({
+          where,
+          select: memberSelect,
+          orderBy: [...orderBy, { id: 'asc' }],
+          ...pageArgs(query),
+        }),
         tx.membership.count({ where }),
       ]);
       return toPage(rows.map(toMember), total, query);
@@ -135,7 +144,12 @@ export class UsersService {
         select: memberSelect,
       });
       const result = toMember(created);
-      await this.audit.record(tx, ctx, { action: 'user.invited', entityType: 'user', entityId: user.id, after: result });
+      await this.audit.record(tx, ctx, {
+        action: 'user.invited',
+        entityType: 'user',
+        entityId: user.id,
+        after: result,
+      });
       return result;
     });
 
@@ -164,7 +178,11 @@ export class UsersService {
         await this.assertRoles(tx, ctx, body.roleIds);
         await tx.membershipRole.deleteMany({ where: { membershipId: before.id } });
         await tx.membershipRole.createMany({
-          data: body.roleIds.map((roleId) => ({ organizationId: ctx.organizationId, membershipId: before.id, roleId })),
+          data: body.roleIds.map((roleId) => ({
+            organizationId: ctx.organizationId,
+            membershipId: before.id,
+            roleId,
+          })),
         });
       }
       const after = await tx.membership.update({
@@ -203,7 +221,12 @@ export class UsersService {
   }
 
   /** True when `candidate` reports (directly or indirectly) to `userId`. */
-  private async isInTeamOf(tx: Tx, organizationId: string, userId: string, candidate: string): Promise<boolean> {
+  private async isInTeamOf(
+    tx: Tx,
+    organizationId: string,
+    userId: string,
+    candidate: string,
+  ): Promise<boolean> {
     const rows = await tx.$queryRaw<{ found: boolean }[]>`
       WITH RECURSIVE team AS (
         SELECT user_id FROM memberships WHERE organization_id = ${organizationId}::uuid AND manager_user_id = ${userId}::uuid
@@ -228,7 +251,10 @@ export class UsersService {
       },
     });
     if (admins === 0) {
-      throw unprocessable('LAST_ADMINISTRATOR', 'At least one active member must keep user and role management rights');
+      throw unprocessable(
+        'LAST_ADMINISTRATOR',
+        'At least one active member must keep user and role management rights',
+      );
     }
   }
 }

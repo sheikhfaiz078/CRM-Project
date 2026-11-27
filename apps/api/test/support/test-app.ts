@@ -73,7 +73,10 @@ export async function createTestApp(
       .overrideProvider(IdentityAdmin)
       .useValue(identityAdmin),
   ).compile();
-  const app = moduleRef.createNestApplication<INestApplication<App>>({ ...APP_CREATE_OPTIONS, logger: false });
+  const app = moduleRef.createNestApplication<INestApplication<App>>({
+    ...APP_CREATE_OPTIONS,
+    logger: false,
+  });
   const env = app.get<Env>(ENV);
   setupApp(app, env);
   await app.init();

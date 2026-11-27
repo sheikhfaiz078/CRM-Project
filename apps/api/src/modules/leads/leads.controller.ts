@@ -29,7 +29,8 @@ export class LeadsController {
   @RequirePermission('lead.read')
   @ApiOperation({
     summary: 'Search leads',
-    description: 'Own/team scopes return only leads assigned to you or your team; members who can assign also see unassigned leads.',
+    description:
+      'Own/team scopes return only leads assigned to you or your team; members who can assign also see unassigned leads.',
   })
   list(@Ctx() ctx: AuthContext, @Query({ schema: listLeadsQuery }) query: z.infer<typeof listLeadsQuery>) {
     return this.leads.list(ctx, query);
@@ -37,7 +38,10 @@ export class LeadsController {
 
   @Post()
   @RequirePermission('lead.create')
-  @ApiOperation({ summary: 'Create a lead', description: 'Returns 409 DUPLICATE_LEAD when an open lead has the same mobile or e-mail.' })
+  @ApiOperation({
+    summary: 'Create a lead',
+    description: 'Returns 409 DUPLICATE_LEAD when an open lead has the same mobile or e-mail.',
+  })
   create(@Ctx() ctx: AuthContext, @Body({ schema: createLeadBody }) body: z.infer<typeof createLeadBody>) {
     return this.leads.create(ctx, body);
   }
@@ -45,8 +49,13 @@ export class LeadsController {
   @Post('bulk-assign')
   @RequirePermission('lead.assign')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Assign up to 200 unassigned leads to one executive (already assigned leads are skipped)' })
-  bulkAssign(@Ctx() ctx: AuthContext, @Body({ schema: bulkAssignBody }) body: z.infer<typeof bulkAssignBody>) {
+  @ApiOperation({
+    summary: 'Assign up to 200 unassigned leads to one executive (already assigned leads are skipped)',
+  })
+  bulkAssign(
+    @Ctx() ctx: AuthContext,
+    @Body({ schema: bulkAssignBody }) body: z.infer<typeof bulkAssignBody>,
+  ) {
     return this.leads.bulkAssign(ctx, body);
   }
 
@@ -60,7 +69,11 @@ export class LeadsController {
   @Patch(':id')
   @RequirePermission('lead.update')
   @ApiOperation({ summary: 'Edit lead details' })
-  update(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: IdParam, @Body({ schema: updateLeadBody }) body: z.infer<typeof updateLeadBody>) {
+  update(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: idParam }) params: IdParam,
+    @Body({ schema: updateLeadBody }) body: z.infer<typeof updateLeadBody>,
+  ) {
     return this.leads.update(ctx, params.id, body);
   }
 
@@ -76,15 +89,26 @@ export class LeadsController {
   @RequirePermission('lead.update')
   @HttpCode(200)
   @ApiOperation({ summary: 'Change the lead status (a reason is required for "lost")' })
-  status(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: IdParam, @Body({ schema: statusBody }) body: z.infer<typeof statusBody>) {
+  status(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: idParam }) params: IdParam,
+    @Body({ schema: statusBody }) body: z.infer<typeof statusBody>,
+  ) {
     return this.leads.changeStatus(ctx, params.id, body);
   }
 
   @Post(':id/assign')
   @RequirePermission('lead.assign')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Assign an unassigned lead', description: 'Returns 409 USE_TRANSFER if the lead already has an owner.' })
-  assign(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: IdParam, @Body({ schema: assignBody }) body: z.infer<typeof assignBody>) {
+  @ApiOperation({
+    summary: 'Assign an unassigned lead',
+    description: 'Returns 409 USE_TRANSFER if the lead already has an owner.',
+  })
+  assign(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: idParam }) params: IdParam,
+    @Body({ schema: assignBody }) body: z.infer<typeof assignBody>,
+  ) {
     return this.leads.assign(ctx, params.id, body);
   }
 
@@ -97,7 +121,11 @@ export class LeadsController {
       'One database transaction: closes the current assignment, records the transfer with its mandatory reason, ' +
       'moves pending follow-ups, notifies both executives and writes the audit entry.',
   })
-  transfer(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: IdParam, @Body({ schema: transferBody }) body: z.infer<typeof transferBody>) {
+  transfer(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: idParam }) params: IdParam,
+    @Body({ schema: transferBody }) body: z.infer<typeof transferBody>,
+  ) {
     return this.leads.transfer(ctx, params.id, body);
   }
 
@@ -125,7 +153,11 @@ export class LeadsController {
   @Post(':id/activities')
   @RequirePermission('lead.update')
   @ApiOperation({ summary: 'Log a note, call, e-mail, WhatsApp or meeting' })
-  addActivity(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: IdParam, @Body({ schema: activityBody }) body: z.infer<typeof activityBody>) {
+  addActivity(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: idParam }) params: IdParam,
+    @Body({ schema: activityBody }) body: z.infer<typeof activityBody>,
+  ) {
     return this.leads.addActivity(ctx, params.id, body);
   }
 
@@ -133,7 +165,11 @@ export class LeadsController {
   @RequirePermission('lead.update')
   @HttpCode(200)
   @ApiOperation({ summary: 'Create a customer from the lead (or link an existing one); history is kept' })
-  convert(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: IdParam, @Body({ schema: convertBody }) body: z.infer<typeof convertBody>) {
+  convert(
+    @Ctx() ctx: AuthContext,
+    @Param({ schema: idParam }) params: IdParam,
+    @Body({ schema: convertBody }) body: z.infer<typeof convertBody>,
+  ) {
     return this.leads.convertToCustomer(ctx, params.id, body);
   }
 }

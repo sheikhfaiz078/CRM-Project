@@ -16,7 +16,15 @@ import { Notifier } from '../core/notifier.service';
 import { formatDocumentNumber, NumberingService } from '../core/numbering';
 import { LeadsService } from '../leads/leads.service';
 
-const CHANNELS = ['exhibition', 'website', 'brochure', 'advertisement', 'packaging', 'store', 'other'] as const;
+const CHANNELS = [
+  'exhibition',
+  'website',
+  'brochure',
+  'advertisement',
+  'packaging',
+  'store',
+  'other',
+] as const;
 const CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 const DUPLICATE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -29,7 +37,10 @@ export const campaignBody = z
     endsOn: isoDate.nullish(),
     isActive: z.boolean().default(true),
   })
-  .refine((b) => !b.startsOn || !b.endsOn || b.startsOn <= b.endsOn, { message: 'must be on or after startsOn', path: ['endsOn'] });
+  .refine((b) => !b.startsOn || !b.endsOn || b.startsOn <= b.endsOn, {
+    message: 'must be on or after startsOn',
+    path: ['endsOn'],
+  });
 export const updateCampaignBody = z.object({
   name: text(150).optional(),
   description: optionalText(1000),
@@ -116,7 +127,11 @@ export class QrService {
         }),
         tx.qrCampaign.count({ where }),
       ]);
-      const stats = await this.campaignStats(tx, ctx, rows.map((r) => r.id));
+      const stats = await this.campaignStats(
+        tx,
+        ctx,
+        rows.map((r) => r.id),
+      );
       return toPage(
         rows.map((row) => ({ ...row, ...(stats.get(row.id) ?? { scans: 0, submissions: 0, leads: 0 }) })),
         total,
@@ -147,7 +162,12 @@ export class QrService {
           createdById: ctx.userId,
         },
       });
-      await this.audit.record(tx, ctx, { action: 'qr_campaign.created', entityType: 'qr_campaign', entityId: campaign.id, after: campaign });
+      await this.audit.record(tx, ctx, {
+        action: 'qr_campaign.created',
+        entityType: 'qr_campaign',
+        entityId: campaign.id,
+        after: campaign,
+      });
       return campaign;
     });
   }
@@ -155,16 +175,32 @@ export class QrService {
   updateCampaign(ctx: AuthContext, id: string, body: z.infer<typeof updateCampaignBody>) {
     return this.db.run(ctx.organizationId, async (tx) => {
       const before = await this.findCampaign(tx, ctx, id);
-      const startsOn = body.startsOn === undefined ? before.startsOn : body.startsOn ? dateOnly(body.startsOn) : null;
+      const startsOn =
+        body.startsOn === undefined ? before.startsOn : body.startsOn ? dateOnly(body.startsOn) : null;
       const endsOn = body.endsOn === undefined ? before.endsOn : body.endsOn ? dateOnly(body.endsOn) : null;
       if (startsOn && endsOn && startsOn > endsOn) {
-        throw badRequest('VALIDATION_FAILED', 'The request is not valid', [{ path: 'endsOn', message: 'must be on or after startsOn' }]);
+        throw badRequest('VALIDATION_FAILED', 'The request is not valid', [
+          { path: 'endsOn', message: 'must be on or after startsOn' },
+        ]);
       }
       const after = await tx.qrCampaign.update({
         where: { id },
-        data: { name: body.name, description: body.description, channel: body.channel, isActive: body.isActive, startsOn, endsOn },
+        data: {
+          name: body.name,
+          description: body.description,
+          channel: body.channel,
+          isActive: body.isActive,
+          startsOn,
+          endsOn,
+        },
       });
-      await this.audit.record(tx, ctx, { action: 'qr_campaign.updated', entityType: 'qr_campaign', entityId: id, before, after });
+      await this.audit.record(tx, ctx, {
+        action: 'qr_campaign.updated',
+        entityType: 'qr_campaign',
+        entityId: id,
+        before,
+        after,
+      });
       return after;
     });
   }
@@ -174,7 +210,12 @@ export class QrService {
       const before = await this.findCampaign(tx, ctx, id);
       await tx.qrCampaign.update({ where: { id }, data: { deletedAt: new Date(), isActive: false } });
       await tx.qrCode.updateMany({ where: { campaignId: id }, data: { isActive: false } });
-      await this.audit.record(tx, ctx, { action: 'qr_campaign.deleted', entityType: 'qr_campaign', entityId: id, before });
+      await this.audit.record(tx, ctx, {
+        action: 'qr_campaign.deleted',
+        entityType: 'qr_campaign',
+        entityId: id,
+        before,
+      });
     });
   }
 
@@ -214,7 +255,12 @@ export class QrService {
         },
         include: codeInclude,
       });
-      await this.audit.record(tx, ctx, { action: 'qr_code.created', entityType: 'qr_code', entityId: created.id, after: created });
+      await this.audit.record(tx, ctx, {
+        action: 'qr_code.created',
+        entityType: 'qr_code',
+        entityId: created.id,
+        after: created,
+      });
       return { ...created, publicUrl: this.publicUrl(created.code) };
     });
   }
@@ -246,7 +292,13 @@ export class QrService {
         },
         include: codeInclude,
       });
-      await this.audit.record(tx, ctx, { action: 'qr_code.updated', entityType: 'qr_code', entityId: id, before, after });
+      await this.audit.record(tx, ctx, {
+        action: 'qr_code.updated',
+        entityType: 'qr_code',
+        entityId: id,
+        before,
+        after,
+      });
       return { ...after, publicUrl: this.publicUrl(after.code) };
     });
   }
@@ -256,9 +308,17 @@ export class QrService {
     const url = this.publicUrl(code.code);
     const options = { width: query.size, margin: 2, errorCorrectionLevel: 'M' as const };
     if (query.format === 'png') {
-      return { contentType: 'image/png', body: await QRCode.toBuffer(url, { ...options, type: 'png' }), code: code.code };
+      return {
+        contentType: 'image/png',
+        body: await QRCode.toBuffer(url, { ...options, type: 'png' }),
+        code: code.code,
+      };
     }
-    return { contentType: 'image/svg+xml', body: await QRCode.toString(url, { ...options, type: 'svg' }), code: code.code };
+    return {
+      contentType: 'image/svg+xml',
+      body: await QRCode.toString(url, { ...options, type: 'svg' }),
+      code: code.code,
+    };
   }
 
   listSubmissions(ctx: AuthContext, query: z.infer<typeof listSubmissionsQuery>) {
@@ -277,8 +337,17 @@ export class QrService {
         tx.qrSubmission.findMany({
           where,
           include: {
-            qrCode: { select: { id: true, code: true, label: true, campaign: { select: { id: true, name: true } } } },
-            lead: { select: { id: true, leadNumber: true, status: true, assignedTo: { select: { id: true, name: true } } } },
+            qrCode: {
+              select: { id: true, code: true, label: true, campaign: { select: { id: true, name: true } } },
+            },
+            lead: {
+              select: {
+                id: true,
+                leadNumber: true,
+                status: true,
+                assignedTo: { select: { id: true, name: true } },
+              },
+            },
           },
           omit: { ipHash: true },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -304,7 +373,11 @@ export class QrService {
     };
   }
 
-  async submit(code: string, body: z.infer<typeof publicSubmissionBody>, client: { ip?: string; userAgent?: string }) {
+  async submit(
+    code: string,
+    body: z.infer<typeof publicSubmissionBody>,
+    client: { ip?: string; userAgent?: string },
+  ) {
     if (body.website) {
       throw badRequest('SUBMISSION_REJECTED', 'The form could not be submitted');
     }
@@ -337,8 +410,17 @@ export class QrService {
       let leadId: string;
       if (previous?.leadId) {
         leadId = previous.leadId;
-        await this.leads.activity(tx, actor, leadId, 'system', `Repeat enquiry ${enquiryNumber} from the same QR code${body.message ? `: ${body.message}` : ''}`);
-        const lead = await tx.lead.findUniqueOrThrow({ where: { id: leadId }, select: { assignedToId: true, leadNumber: true } });
+        await this.leads.activity(
+          tx,
+          actor,
+          leadId,
+          'system',
+          `Repeat enquiry ${enquiryNumber} from the same QR code${body.message ? `: ${body.message}` : ''}`,
+        );
+        const lead = await tx.lead.findUniqueOrThrow({
+          where: { id: leadId },
+          select: { assignedToId: true, leadNumber: true },
+        });
         await this.notifier.notify(tx, qr.organizationId, [lead.assignedToId], {
           type: 'qr.repeat_enquiry',
           title: `Repeat enquiry on lead ${lead.leadNumber}`,
@@ -361,7 +443,13 @@ export class QrService {
           requirement: body.message ?? null,
         });
         leadId = lead.id;
-        await this.leads.activity(tx, actor, lead.id, 'system', `Enquiry ${enquiryNumber} received via QR code "${qr.label}" (${qr.campaign.name})`);
+        await this.leads.activity(
+          tx,
+          actor,
+          lead.id,
+          'system',
+          `Enquiry ${enquiryNumber} received via QR code "${qr.label}" (${qr.campaign.name})`,
+        );
         const assignee = await this.chooseAssignee(tx, qr);
         if (assignee) {
           await this.leads.applyAssignment(tx, actor, lead, assignee.userId, assignee.method);
@@ -375,7 +463,12 @@ export class QrService {
             entityId: lead.id,
           });
         }
-        await this.audit.record(tx, actor, { action: 'lead.created_from_qr', entityType: 'lead', entityId: lead.id, after: lead });
+        await this.audit.record(tx, actor, {
+          action: 'lead.created_from_qr',
+          entityType: 'lead',
+          entityId: lead.id,
+          after: lead,
+        });
       }
 
       await tx.qrSubmission.create({
@@ -425,14 +518,31 @@ export class QrService {
       include: {
         campaign: true,
         product: { select: { id: true, name: true, deletedAt: true } },
-        organization: { select: { id: true, name: true, status: true, timezone: true, settings: { select: { tradeName: true } } } },
+        organization: {
+          select: {
+            id: true,
+            name: true,
+            status: true,
+            timezone: true,
+            settings: { select: { tradeName: true } },
+          },
+        },
       },
     });
-    if (!qr || !qr.isActive || !qr.campaign.isActive || qr.campaign.deletedAt || qr.organization.status !== 'active') {
+    if (
+      !qr ||
+      !qr.isActive ||
+      !qr.campaign.isActive ||
+      qr.campaign.deletedAt ||
+      qr.organization.status !== 'active'
+    ) {
       throw notFound('QR code');
     }
     const today = dateOnly(localDate(new Date(), qr.organization.timezone));
-    if ((qr.campaign.startsOn && today < qr.campaign.startsOn) || (qr.campaign.endsOn && today > qr.campaign.endsOn)) {
+    if (
+      (qr.campaign.startsOn && today < qr.campaign.startsOn) ||
+      (qr.campaign.endsOn && today > qr.campaign.endsOn)
+    ) {
       throw notFound('QR code');
     }
     return { ...qr, product: qr.product?.deletedAt ? null : qr.product };
@@ -464,12 +574,17 @@ export class QrService {
     body: { assignmentMode?: string; fixedAssigneeId?: string | null; productId?: string | null },
   ) {
     if (body.productId) {
-      const product = await tx.product.findFirst({ where: { id: body.productId, organizationId: ctx.organizationId, deletedAt: null } });
+      const product = await tx.product.findFirst({
+        where: { id: body.productId, organizationId: ctx.organizationId, deletedAt: null },
+      });
       if (!product) throw notFound('Product');
     }
     if (body.assignmentMode === 'fixed') {
       if (!body.fixedAssigneeId) {
-        throw unprocessable('ASSIGNEE_REQUIRED', 'Choose the executive who receives every enquiry from this code');
+        throw unprocessable(
+          'ASSIGNEE_REQUIRED',
+          'Choose the executive who receives every enquiry from this code',
+        );
       }
       const member = await tx.membership.findFirst({
         where: { organizationId: ctx.organizationId, userId: body.fixedAssigneeId, status: 'active' },
@@ -481,7 +596,9 @@ export class QrService {
   }
 
   private async findCampaign(tx: Tx, ctx: AuthContext, id: string) {
-    const campaign = await tx.qrCampaign.findFirst({ where: { id, organizationId: ctx.organizationId, deletedAt: null } });
+    const campaign = await tx.qrCampaign.findFirst({
+      where: { id, organizationId: ctx.organizationId, deletedAt: null },
+    });
     if (!campaign) {
       throw notFound('QR campaign');
     }
@@ -504,7 +621,9 @@ export class QrService {
     if (campaignIds.length === 0) {
       return result;
     }
-    const rows = await tx.$queryRaw<{ campaign_id: string; scans: bigint; submissions: bigint; leads: bigint }[]>`
+    const rows = await tx.$queryRaw<
+      { campaign_id: string; scans: bigint; submissions: bigint; leads: bigint }[]
+    >`
       SELECT c.campaign_id,
              COALESCE(SUM(c.scan_count), 0) AS scans,
              (SELECT COUNT(*) FROM qr_submissions s JOIN qr_codes q ON q.id = s.qr_code_id WHERE q.campaign_id = c.campaign_id) AS submissions,
@@ -513,7 +632,11 @@ export class QrService {
       WHERE c.organization_id = ${ctx.organizationId}::uuid AND c.campaign_id = ANY(${campaignIds}::uuid[])
       GROUP BY c.campaign_id`;
     for (const row of rows) {
-      result.set(row.campaign_id, { scans: Number(row.scans), submissions: Number(row.submissions), leads: Number(row.leads) });
+      result.set(row.campaign_id, {
+        scans: Number(row.scans),
+        submissions: Number(row.submissions),
+        leads: Number(row.leads),
+      });
     }
     return result;
   }

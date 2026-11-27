@@ -25,9 +25,15 @@ async function startFakeCognito(ctx: () => TestContext) {
         }
         const access = await ctx().signAccessToken(next.sub);
         const id = await ctx().signIdToken(next.sub, next.email);
-        res
-          .writeHead(200, { 'Content-Type': 'application/json' })
-          .end(JSON.stringify({ access_token: access, id_token: id, refresh_token: 'r1', expires_in: 3600, token_type: 'Bearer' }));
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+          JSON.stringify({
+            access_token: access,
+            id_token: id,
+            refresh_token: 'r1',
+            expires_in: 3600,
+            token_type: 'Bearer',
+          }),
+        );
       })();
     });
   });
@@ -73,7 +79,11 @@ describe('Authentication and access control', () => {
       .setIssuer(TEST_ISSUER)
       .setExpirationTime('1h')
       .sign(other.privateKey);
-    const response = await ctx.http().get('/api/v1/auth/me').set('Authorization', `Bearer ${forged}`).expect(401);
+    const response = await ctx
+      .http()
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${forged}`)
+      .expect(401);
     expect(response.body.error).toBe('INVALID_TOKEN');
   });
 
@@ -88,15 +98,27 @@ describe('Authentication and access control', () => {
 
   it('rejects a valid sign-in that has no CRM account', async () => {
     const token = await ctx.signAccessToken('00000000-0000-4000-8000-00000000abcd');
-    const response = await ctx.http().get('/api/v1/auth/me').set('Authorization', `Bearer ${token}`).expect(403);
+    const response = await ctx
+      .http()
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(403);
     expect(response.body.error).toBe('ACCOUNT_NOT_LINKED');
   });
 
   it('returns the signed-in user with organisations and roles', async () => {
-    const response = await ctx.http().get('/api/v1/auth/me').set('Authorization', `Bearer ${org.admin.token}`).expect(200);
+    const response = await ctx
+      .http()
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${org.admin.token}`)
+      .expect(200);
     expect(response.body.email).toBe(org.admin.email);
     expect(response.body.organizations).toEqual([
-      expect.objectContaining({ id: org.organizationId, name: 'Acme Fitness', roles: [{ key: 'admin', name: 'Administrator' }] }),
+      expect.objectContaining({
+        id: org.organizationId,
+        name: 'Acme Fitness',
+        roles: [{ key: 'admin', name: 'Administrator' }],
+      }),
     ]);
   });
 
@@ -112,16 +134,26 @@ describe('Authentication and access control', () => {
   });
 
   it('links an invited user on first sign-in through the code exchange', async () => {
-    const invited = await ctx.db.user.create({ data: { email: 'new.person@example.test', name: 'New Person' } });
+    const invited = await ctx.db.user.create({
+      data: { email: 'new.person@example.test', name: 'New Person' },
+    });
     cognito.willReturn('cognito-sub-new-person', 'new.person@example.test');
 
     const response = await ctx
       .http()
       .post('/api/v1/auth/token')
-      .send({ code: 'good-code', codeVerifier: 'v'.repeat(43), redirectUri: 'https://crm.example.test/callback' })
+      .send({
+        code: 'good-code',
+        codeVerifier: 'v'.repeat(43),
+        redirectUri: 'https://crm.example.test/callback',
+      })
       .expect(200);
 
-    expect(response.body).toMatchObject({ accessToken: expect.any(String), refreshToken: 'r1', expiresIn: 3600 });
+    expect(response.body).toMatchObject({
+      accessToken: expect.any(String),
+      refreshToken: 'r1',
+      expiresIn: 3600,
+    });
     expect(cognito.calls.at(-1)).toMatchObject({
       path: '/oauth2/token',
       grant_type: 'authorization_code',
@@ -138,7 +170,11 @@ describe('Authentication and access control', () => {
     const response = await ctx
       .http()
       .post('/api/v1/auth/token')
-      .send({ code: 'good-code', codeVerifier: 'v'.repeat(43), redirectUri: 'https://crm.example.test/callback' })
+      .send({
+        code: 'good-code',
+        codeVerifier: 'v'.repeat(43),
+        redirectUri: 'https://crm.example.test/callback',
+      })
       .expect(403);
     expect(response.body.error).toBe('ACCOUNT_NOT_LINKED');
   });
@@ -147,7 +183,11 @@ describe('Authentication and access control', () => {
     await ctx
       .http()
       .post('/api/v1/auth/token')
-      .send({ code: 'bad-code', codeVerifier: 'v'.repeat(43), redirectUri: 'https://crm.example.test/callback' })
+      .send({
+        code: 'bad-code',
+        codeVerifier: 'v'.repeat(43),
+        redirectUri: 'https://crm.example.test/callback',
+      })
       .expect(401);
     const invalid = await ctx.http().post('/api/v1/auth/token').send({ code: 'x' }).expect(400);
     expect(invalid.body.error).toBe('VALIDATION_FAILED');
@@ -163,7 +203,11 @@ describe('Authentication and access control', () => {
 
   it('blocks disabled users', async () => {
     await ctx.db.user.update({ where: { id: org.admin.userId }, data: { status: 'disabled' } });
-    const response = await ctx.http().get('/api/v1/auth/me').set('Authorization', `Bearer ${org.admin.token}`).expect(403);
+    const response = await ctx
+      .http()
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${org.admin.token}`)
+      .expect(403);
     expect(response.body.error).toBe('ACCOUNT_DISABLED');
     await ctx.db.user.update({ where: { id: org.admin.userId }, data: { status: 'active' } });
   });

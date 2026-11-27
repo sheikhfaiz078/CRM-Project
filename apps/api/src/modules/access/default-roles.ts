@@ -37,6 +37,7 @@ export const DEFAULT_ROLES: DefaultRole[] = [
       'lead.update': 'team',
       'lead.assign': 'team',
       'lead.transfer': 'team',
+      'lead.export': 'org',
       'lead.receive': 'org',
       'follow_up.read': 'team',
       'follow_up.manage': 'team',

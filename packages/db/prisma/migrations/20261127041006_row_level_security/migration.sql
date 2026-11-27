@@ -26,8 +26,15 @@ GRANT USAGE ON SCHEMA public TO crm_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO crm_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO crm_app;
 
--- Migration bookkeeping is never visible to the application role.
-REVOKE ALL ON TABLE "_prisma_migrations" FROM crm_app;
+-- Migration bookkeeping is never visible to the application role. (The table does not exist in
+-- Prisma's temporary shadow database used by `prisma migrate dev`, hence the check.)
+DO $$
+BEGIN
+  IF to_regclass('public._prisma_migrations') IS NOT NULL THEN
+    REVOKE ALL ON TABLE "_prisma_migrations" FROM crm_app;
+  END IF;
+END
+$$;
 -- Global tables: read-only for the application role (changed only by system code paths).
 REVOKE INSERT, UPDATE, DELETE ON TABLE "organizations", "users", "permissions" FROM crm_app;
 -- Append-only history.

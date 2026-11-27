@@ -1,6 +1,8 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import { ApiOperation, ApiProduces, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
 import type { z } from 'zod';
+import { forbidden } from '../../common/errors';
 import type { AuthContext } from '../../common/request-context';
 import { idParam } from '../../common/schemas';
 import { Ctx, RequirePermission } from '../access/access.decorators';
@@ -34,6 +36,28 @@ export class LeadsController {
   })
   list(@Ctx() ctx: AuthContext, @Query({ schema: listLeadsQuery }) query: z.infer<typeof listLeadsQuery>) {
     return this.leads.list(ctx, query);
+  }
+
+  @Get('export')
+  @RequirePermission('lead.export')
+  @ApiProduces('text/csv')
+  @ApiOperation({
+    summary: 'Export leads as CSV',
+    description: 'Same filters and scope as the list (paging ignored); up to 10,000 rows. The export is audited.',
+  })
+  async export(
+    @Ctx() ctx: AuthContext,
+    @Query({ schema: listLeadsQuery }) query: z.infer<typeof listLeadsQuery>,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    if (!ctx.permissions.has('lead.read')) {
+      throw forbidden('Requires the lead.read permission');
+    }
+    const csv = await this.leads.export(ctx, query);
+    res
+      .type('text/csv; charset=utf-8')
+      .setHeader('Content-Disposition', `attachment; filename="leads-${new Date().toISOString().slice(0, 10)}.csv"`);
+    return csv;
   }
 
   @Post()

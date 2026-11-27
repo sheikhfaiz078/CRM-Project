@@ -366,6 +366,9 @@ describe('Leads, transfers, follow-ups and QR enquiries', () => {
         .send({ name: 'Fitness Expo 2026', channel: 'exhibition' })
         .expect(201);
       campaignId = campaign.body.id;
+      // Every campaign gets its own unique main QR code.
+      expect(campaign.body.codes).toHaveLength(1);
+      expect(campaign.body.codes[0]).toMatchObject({ label: 'Main QR code', assignmentMode: 'round_robin' });
       const created = await ctx
         .http()
         .post(`/api/v1/qr-campaigns/${campaignId}/codes`)
@@ -393,9 +396,21 @@ describe('Leads, transfers, follow-ups and QR enquiries', () => {
         .expect(403);
     });
 
+    /** Staff preview of the form: returns a token without counting a scan. */
+    const formToken = async () =>
+      (await ctx.http().get(`/api/v1/public/qr/${code}?preview=true`).expect(200)).body.formToken as string;
+
     it('serves the public form without sign-in and counts scans', async () => {
       const form = await ctx.http().get(`/api/v1/public/qr/${code}`).expect(200);
-      expect(Object.keys(form.body).sort()).toEqual(['campaignName', 'code', 'organizationName', 'product']);
+      expect(Object.keys(form.body).sort()).toEqual([
+        'campaignName',
+        'code',
+        'formToken',
+        'landing',
+        'organizationName',
+        'product',
+      ]);
+      expect(JSON.stringify(form.body)).not.toMatch(/sellingPrice|purchasePrice|assignee/i);
       await ctx.http().get('/api/v1/public/qr/doesnotexist').expect(404);
     });
 
@@ -408,18 +423,19 @@ describe('Leads, transfers, follow-ups and QR enquiries', () => {
           mobile: '9700000001',
           message: 'Need 5 treadmills',
           whatsappConsent: true,
+          formToken: await formToken(),
         })
         .expect(201);
       expect(first.body.enquiryNumber).toMatch(/^ENQ-\d{6}$/);
       const second = await ctx
         .http()
         .post(`/api/v1/public/qr/${code}/submissions`)
-        .send({ name: 'Visitor Two', mobile: '9700000002' })
+        .send({ name: 'Visitor Two', mobile: '9700000002', formToken: await formToken() })
         .expect(201);
       const repeat = await ctx
         .http()
         .post(`/api/v1/public/qr/${code}/submissions`)
-        .send({ name: 'Visitor One', mobile: '+91 97000 00001' })
+        .send({ name: 'Visitor One', mobile: '+91 97000 00001', formToken: await formToken() })
         .expect(201);
       expect(
         new Set([first.body.enquiryNumber, second.body.enquiryNumber, repeat.body.enquiryNumber]).size,
@@ -451,14 +467,14 @@ describe('Leads, transfers, follow-ups and QR enquiries', () => {
         .get(`/api/v1/qr-campaigns/${campaignId}`)
         .set(manager.headers)
         .expect(200);
-      expect(campaign.body).toMatchObject({ scans: 1, submissions: 3, leads: 2 });
+      expect(campaign.body.stats).toMatchObject({ scans: 1, submissions: 3, enquiries: 2, leads: 2 });
     });
 
     it('rejects spam (honeypot), invalid input and inactive codes', async () => {
       await ctx
         .http()
         .post(`/api/v1/public/qr/${code}/submissions`)
-        .send({ name: 'Bot', mobile: '9700000009', website: 'http://spam' })
+        .send({ name: 'Bot', mobile: '9700000009', website: 'http://spam', formToken: await formToken() })
         .expect(400);
       await ctx
         .http()
@@ -487,7 +503,7 @@ describe('Leads, transfers, follow-ups and QR enquiries', () => {
         const response = await ctx
           .http()
           .post(`/api/v1/public/qr/${code}/submissions`)
-          .send({ name: `Flood ${i}`, mobile: `96000000${10 + i}` });
+          .send({ name: `Flood ${'abcdef'[i]}`, mobile: `96000000${10 + i}`, formToken: 'x' });
         statuses.push(response.status);
       }
       expect(statuses).toContain(429);

@@ -3,11 +3,11 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
 import { forbidden, conflict } from '../../common/errors';
-import type { UserIdentity } from '../../common/request-context';
+import type { AuthContext, UserIdentity } from '../../common/request-context';
 import { optionalText, phone, text } from '../../common/schemas';
 import { ENV, isAuthConfigured, type Env } from '../../config/env';
 import { SystemDb } from '../../prisma/tenant-db.service';
-import { Identity, Public, SignedIn } from '../access/access.decorators';
+import { Ctx, Identity, Member, Public, SignedIn } from '../access/access.decorators';
 import { CognitoOAuthService } from './cognito.service';
 import { TokenVerifier } from './token-verifier.service';
 
@@ -111,6 +111,24 @@ export class AuthController {
         ...membership.organization,
         roles: membership.roles.map((link) => link.role),
       })),
+    };
+  }
+
+  @Get('session')
+  @Member()
+  @ApiOperation({
+    summary: 'The current organisation and your effective permissions in it',
+    description: 'Used by the web app to show only the actions you may take. The API still checks every request.',
+  })
+  async session(@Ctx() ctx: AuthContext) {
+    const organization = await this.system.client.organization.findUniqueOrThrow({
+      where: { id: ctx.organizationId },
+      select: { id: true, name: true, slug: true, timezone: true },
+    });
+    return {
+      user: { id: ctx.userId, name: ctx.name, email: ctx.email },
+      organization,
+      permissions: Object.fromEntries(ctx.permissions),
     };
   }
 

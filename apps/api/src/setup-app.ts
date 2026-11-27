@@ -36,6 +36,10 @@ filters, and return \`{ data, meta: { page, pageSize, total, totalPages } }\`.
  * so tests exercise exactly what runs in production.
  */
 export function setupApp(app: INestApplication, env: Env): void {
+  // Read the client IP from X-Forwarded-For only when the request comes through a trusted proxy
+  // (the web server or load balancer), so rate limits apply per visitor, not per web server.
+  const express = app.getHttpAdapter().getInstance() as { set?: (key: string, value: unknown) => void };
+  express.set?.('trust proxy', env.TRUST_PROXY.split(',').map((value) => value.trim()));
   app.setGlobalPrefix(API_PREFIX);
   app.use(
     helmet({

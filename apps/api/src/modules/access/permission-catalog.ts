@@ -35,6 +35,7 @@ export const PERMISSION_CATALOG = [
   { key: 'lead.delete', module: 'leads', scoped: false, description: 'Delete leads' },
   { key: 'lead.assign', module: 'leads', scoped: true, description: 'Assign unassigned leads' },
   { key: 'lead.transfer', module: 'leads', scoped: true, description: 'Transfer leads between executives' },
+  { key: 'lead.export', module: 'leads', scoped: false, description: 'Export leads (within your lead.read scope) as CSV' },
   {
     key: 'lead.receive',
     module: 'leads',

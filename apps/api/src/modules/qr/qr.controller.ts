@@ -12,6 +12,7 @@ import {
   imageQuery,
   listCampaignsQuery,
   listSubmissionsQuery,
+  publicFormQuery,
   publicSubmissionBody,
   QrService,
   updateCampaignBody,
@@ -145,9 +146,15 @@ export class PublicQrController {
   @Get(':code')
   @Public()
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
-  @ApiOperation({ summary: 'Details for the public enquiry page (counts a scan)' })
-  form(@Param({ schema: codeParam }) params: z.infer<typeof codeParam>) {
-    return this.qr.publicForm(params.code);
+  @ApiOperation({
+    summary: 'Landing page content and form settings (counts a scan unless preview=true)',
+    description: 'Returns a signed formToken that must be sent back with the submission.',
+  })
+  form(
+    @Param({ schema: codeParam }) params: z.infer<typeof codeParam>,
+    @Query({ schema: publicFormQuery }) query: z.infer<typeof publicFormQuery>,
+  ) {
+    return this.qr.publicForm(params.code, query.preview === true);
   }
 
   @Post(':code/submissions')
@@ -158,7 +165,8 @@ export class PublicQrController {
     description:
       'Creates a lead with source "qr" and assigns it by the code\'s rule. A second submission with the same mobile ' +
       'number for the same code within 24 hours is linked to the existing lead instead of creating a duplicate. ' +
-      'Limited to 5 submissions per minute per client.',
+      'Spam protection: signed form token with a minimum fill time, hidden honeypot field, 5 submissions per minute ' +
+      'per client and 3 per hour per mobile number.',
   })
   submit(
     @Param({ schema: codeParam }) params: z.infer<typeof codeParam>,

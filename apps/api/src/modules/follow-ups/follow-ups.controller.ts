@@ -278,7 +278,8 @@ export class FollowUpsService {
       const before = await this.pending(tx, ctx, id);
       const after = await tx.followUp.update({
         where: { id },
-        data: { dueAt: new Date(body.dueAt), rescheduleCount: { increment: 1 } },
+        // Clearing reminderSentAt schedules a fresh reminder for the new time.
+        data: { dueAt: new Date(body.dueAt), rescheduleCount: { increment: 1 }, reminderSentAt: null },
         include,
       });
       if (before.leadId) {

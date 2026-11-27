@@ -560,18 +560,29 @@ model Notification {
 // ─────────────────── 2. QR campaigns, leads and follow-ups ───────────────────
 
 model QrCampaign {
-  id             String    @id @default(uuid(7)) @db.Uuid
-  organizationId String    @map("organization_id") @db.Uuid
-  name           String    @db.VarChar(150)
-  description    String?   @db.VarChar(1000)
-  channel        QrChannel @default(other)
-  startsOn       DateTime? @map("starts_on") @db.Date
-  endsOn         DateTime? @map("ends_on") @db.Date
-  isActive       Boolean   @default(true) @map("is_active")
-  createdById    String?   @map("created_by_id") @db.Uuid
-  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(6)
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  organizationId     String    @map("organization_id") @db.Uuid
+  name               String    @db.VarChar(150)
+  description        String?   @db.VarChar(1000)
+  channel            QrChannel @default(other)
+  startsOn           DateTime? @map("starts_on") @db.Date
+  endsOn             DateTime? @map("ends_on") @db.Date
+  isActive           Boolean   @default(true) @map("is_active")
+  // Campaign landing page (shown at /q/{code}) and enquiry form settings.
+  landingTitle       String?   @map("landing_title") @db.VarChar(150)
+  landingDescription String?   @map("landing_description") @db.VarChar(2000)
+  thankYouMessage    String?   @map("thank_you_message") @db.VarChar(500)
+  /// Accent colour for the landing page, "#RRGGBB".
+  brandColor         String?   @map("brand_color") @db.VarChar(7)
+  askCompany         Boolean   @default(true) @map("ask_company")
+  askEmail           Boolean   @default(true) @map("ask_email")
+  requireEmail       Boolean   @default(false) @map("require_email")
+  askCity            Boolean   @default(true) @map("ask_city")
+  askQuantity        Boolean   @default(false) @map("ask_quantity")
+  createdById        String?   @map("created_by_id") @db.Uuid
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt          DateTime? @map("deleted_at") @db.Timestamptz(6)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   createdBy    User?        @relation(fields: [createdById], references: [id], onDelete: SetNull)
@@ -769,6 +780,8 @@ model FollowUp {
   status          FollowUpStatus @default(pending)
   outcome         String?        @db.VarChar(2000)
   rescheduleCount Int            @default(0) @map("reschedule_count")
+  /// When the in-app reminder was sent; cleared when the follow-up is rescheduled.
+  reminderSentAt  DateTime?      @map("reminder_sent_at") @db.Timestamptz(6)
   completedAt     DateTime?      @map("completed_at") @db.Timestamptz(6)
   createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -781,6 +794,7 @@ model FollowUp {
 
   @@index([organizationId, assignedToId, status, dueAt])
   @@index([organizationId, leadId])
+  @@index([status, reminderSentAt, dueAt])
   @@map("follow_ups")
 }
 

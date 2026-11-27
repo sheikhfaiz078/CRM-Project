@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { AssignmentMethod, Lead, LeadActivityType, Prisma } from '@crm/db';
 import type { z } from 'zod';
+import { csvCell } from '../../common/csv';
 import { dateOnly } from '../../common/dates';
 import { conflict, forbidden, notFound, unprocessable } from '../../common/errors';
 import { pageArgs, toOrderBy, toPage } from '../../common/pagination';
@@ -36,6 +37,8 @@ const leadInclude = {
 type Actor = AuthContext | SystemActor;
 
 const CLOSED: Lead['status'][] = ['won', 'lost'];
+/** Maximum rows in one CSV export. */
+const EXPORT_LIMIT = 10_000;
 
 function contactColumns(body: { mobile?: string | null; whatsapp?: string | null }) {
   const { mobile, whatsapp } = body;
@@ -74,6 +77,49 @@ export class LeadsService {
 
   list(ctx: AuthContext, query: z.infer<typeof listLeadsQuery>) {
     return this.db.run(ctx.organizationId, async (tx) => {
+      const where = await this.listWhere(tx, ctx, query);
+      const [rows, total] = await Promise.all([
+        tx.lead.findMany({ where, include: leadInclude, orderBy: toOrderBy(query.sort), ...pageArgs(query) }),
+        tx.lead.count({ where }),
+      ]);
+      return toPage(rows, total, query);
+    });
+  }
+
+  /** CSV of the leads matching the same filters as the list (within the caller's scope). */
+  export(ctx: AuthContext, query: z.infer<typeof listLeadsQuery>) {
+    return this.db.run(
+      ctx.organizationId,
+      async (tx) => {
+        const where = await this.listWhere(tx, ctx, query);
+        const total = await tx.lead.count({ where });
+        if (total > EXPORT_LIMIT) {
+          throw unprocessable('EXPORT_TOO_LARGE', `Narrow the filters: ${total} leads match, the limit is ${EXPORT_LIMIT}`);
+        }
+        const rows = await tx.lead.findMany({ where, include: leadInclude, orderBy: toOrderBy(query.sort) });
+        const header = [
+          'Lead number', 'Created', 'Status', 'Priority', 'Source', 'Campaign', 'QR code', 'Contact name', 'Company',
+          'Mobile', 'WhatsApp', 'E-mail', 'City', 'State', 'Product', 'Quantity', 'Estimated value', 'Requirement',
+          'Assigned to', 'Customer', 'Next follow-up', 'Last contacted', 'Lost reason',
+        ];
+        const lines = rows.map((l) =>
+          [
+            l.leadNumber, l.createdAt.toISOString(), l.status, l.priority, l.source, l.qrCode?.campaign.name ?? '',
+            l.qrCode?.label ?? '', l.contactName, l.companyName, l.mobileE164, l.whatsappE164, l.email, l.city,
+            l.stateCode, l.product?.name ?? '', l.quantity?.toString() ?? '', l.estimatedValue?.toString() ?? '',
+            l.requirement, l.assignedTo?.name ?? '', l.customer?.name ?? '', l.nextFollowUpAt?.toISOString() ?? '',
+            l.lastContactedAt?.toISOString() ?? '', l.lostReason,
+          ].map(csvCell).join(','),
+        );
+        await this.audit.record(tx, ctx, { action: 'lead.exported', entityType: 'lead', after: { rows: rows.length, query } });
+        return `${String.fromCharCode(0xfeff)}${[header.map(csvCell).join(','), ...lines].join('\r\n')}\r\n`;
+      },
+      { timeoutMs: 60_000 },
+    );
+  }
+
+  private async listWhere(tx: Tx, ctx: AuthContext, query: z.infer<typeof listLeadsQuery>): Promise<Prisma.LeadWhereInput> {
+    {
       const filters: Prisma.LeadWhereInput[] = [await this.visibleWhere(tx, ctx, 'lead.read')];
       if (query.q) {
         const digits = query.q.replace(/\D/g, '');
@@ -102,13 +148,8 @@ export class LeadsService {
           lt: query.createdTo ? new Date(dateOnly(query.createdTo).getTime() + 86_400_000) : undefined,
         },
       });
-      const where: Prisma.LeadWhereInput = { AND: filters };
-      const [rows, total] = await Promise.all([
-        tx.lead.findMany({ where, include: leadInclude, orderBy: toOrderBy(query.sort), ...pageArgs(query) }),
-        tx.lead.count({ where }),
-      ]);
-      return toPage(rows, total, query);
-    });
+      return { AND: filters };
+    }
   }
 
   get(ctx: AuthContext, id: string) {
@@ -224,6 +265,14 @@ export class LeadsService {
         },
         include: leadInclude,
       });
+      if (body.status === 'lost') {
+        // A lost lead needs no more calls: close its pending follow-ups.
+        await tx.followUp.updateMany({
+          where: { organizationId: ctx.organizationId, leadId: id, status: 'pending' },
+          data: { status: 'cancelled', outcome: 'Lead marked as lost' },
+        });
+        await tx.lead.update({ where: { id }, data: { nextFollowUpAt: null } });
+      }
       await this.activity(
         tx,
         ctx,

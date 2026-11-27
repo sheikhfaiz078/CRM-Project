@@ -64,6 +64,8 @@ export async function createTestApp(
     AUTH_TEST_JWKS: jwks,
     DATA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
     PUBLIC_WEB_URL: 'https://crm.example.test',
+    // Tests submit forms instantly; the journey test sets a real minimum fill time.
+    QR_FORM_MIN_FILL_SECONDS: '0',
     ...envOverrides,
   });
 

@@ -43,6 +43,24 @@ const envSchema = z
     RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(120),
     /** Public base URL of the web app; used for QR enquiry links (/q/{code}). */
     PUBLIC_WEB_URL: z.url().default('http://localhost:3000'),
+    /**
+     * Which proxies may set X-Forwarded-For (Express "trust proxy"), so rate limits see the real
+     * client IP behind the web server / load balancer. Never trust public addresses.
+     */
+    TRUST_PROXY: z.string().default('loopback, linklocal, uniquelocal'),
+
+    // Public QR enquiry form ------------------------------------------------------------------
+    /** Minimum seconds between loading the form and submitting it (bots submit instantly). */
+    QR_FORM_MIN_FILL_SECONDS: z.coerce.number().int().min(0).max(60).default(3),
+
+    // Follow-up reminders ---------------------------------------------------------------------
+    /** Send the in-app reminder this many minutes before a follow-up is due. */
+    FOLLOW_UP_REMINDER_MINUTES: z.coerce.number().int().min(0).max(1440).default(15),
+    /** Run the reminder job in this process (turn off on extra API instances if preferred). */
+    REMINDERS_ENABLED: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((value) => value === 'true'),
 
     // Authentication (Amazon Cognito) -----------------------------------------------------------
     COGNITO_REGION: z.string().default('ap-southeast-2'),

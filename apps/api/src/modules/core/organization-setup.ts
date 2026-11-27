@@ -22,6 +22,14 @@ export async function syncPermissionCatalog(client: PrismaClient): Promise<void>
       }),
     ),
     client.permission.deleteMany({ where: { key: { notIn: PERMISSION_CATALOG.map((p) => p.key) } } }),
+    // The Administrator role always holds every permission (except the lead round-robin pool),
+    // including permissions added in later releases.
+    client.$executeRaw`
+      INSERT INTO role_permissions (organization_id, role_id, permission_key, scope)
+      SELECT r.organization_id, r.id, p.key, 'org'
+      FROM roles r CROSS JOIN permissions p
+      WHERE r.key = 'admin' AND r.is_system AND p.key <> 'lead.receive'
+      ON CONFLICT (role_id, permission_key) DO NOTHING`,
   ]);
 }
 

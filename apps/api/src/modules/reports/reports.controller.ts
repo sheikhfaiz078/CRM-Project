@@ -2,6 +2,7 @@ import { Controller, Get, Injectable, Param, Query, Res } from '@nestjs/common';
 import { ApiOperation, ApiProduces, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { z } from 'zod';
+import { csvCell } from '../../common/csv';
 import { localDate } from '../../common/dates';
 import { forbidden } from '../../common/errors';
 import type { AuthContext } from '../../common/request-context';
@@ -325,12 +326,6 @@ const REPORT_TYPES = Object.keys(REPORTS) as [ReportType, ...ReportType[]];
 const typeParam = z.object({ type: z.enum(REPORT_TYPES) });
 const reportQuery = z.object({ ...rangeQuery, format: z.enum(['json', 'csv']).default('json') });
 
-function csvCell(value: string | number | null): string {
-  const text = value === null || value === undefined ? '' : String(value);
-  // Neutralise spreadsheet formulas (CSV injection) and quote when needed.
-  const safe = /^[=+\-@\t\r]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text) ? `'${text}` : text;
-  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
-}
 
 @Injectable()
 export class ReportsService {

@@ -36,9 +36,9 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: 'Sales',
     items: [
-      { title: 'QR Campaigns', href: '/qr-campaigns', icon: QrCode, phase: 4 },
-      { title: 'Leads', href: '/leads', icon: Target, phase: 5 },
-      { title: 'Follow-ups', href: '/follow-ups', icon: CalendarClock, phase: 6 },
+      { title: 'QR Campaigns', href: '/qr-campaigns', icon: QrCode },
+      { title: 'Leads', href: '/leads', icon: Target },
+      { title: 'Follow-ups', href: '/follow-ups', icon: CalendarClock },
       { title: 'Customers', href: '/customers', icon: Contact, phase: 8 },
       { title: 'Products', href: '/products', icon: Package, phase: 7 },
     ],

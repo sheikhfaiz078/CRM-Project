@@ -85,7 +85,7 @@ export function AppSidebar() {
 
       <SidebarFooter>
         <p className="px-2 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
-          Phase 1 · Foundation
+          QR enquiries, leads and follow-ups are live
         </p>
       </SidebarFooter>
       <SidebarRail />

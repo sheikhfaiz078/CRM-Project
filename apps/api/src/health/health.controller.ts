@@ -3,10 +3,12 @@ import { ApiOkResponse, ApiOperation, ApiServiceUnavailableResponse, ApiTags } f
 import { HealthCheck, HealthCheckService } from '@nestjs/terminus';
 import { SkipThrottle } from '@nestjs/throttler';
 import { ENV, type Env } from '../config/env';
+import { Public } from '../modules/access/access.decorators';
 import { DatabaseHealthIndicator } from './database.health';
 
-@ApiTags('health')
+@ApiTags('Health')
 @SkipThrottle()
+@Public()
 @Controller('health')
 export class HealthController {
   constructor(

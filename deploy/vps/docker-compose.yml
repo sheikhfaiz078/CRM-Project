@@ -1,0 +1,124 @@
+# Avon Fitness CRM on one Linux server (Hostinger VPS or any Ubuntu machine with Docker).
+#
+#   PostgreSQL 16 (TLS, private network only) -> migrations -> API (NestJS) -> web (Next.js)
+#   Caddy in front: HTTPS for CRM_DOMAIN with a free, auto-renewed Let's Encrypt certificate.
+#
+# Only Caddy is reachable from the internet (ports 80 and 443). Values come from the git-ignored
+# .env next to this file, written by setup-server.sh. Run from this directory:
+#   docker compose up -d --build        start or update everything
+#   docker compose logs -f api          follow the API log
+name: avon-crm
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: crm
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?run setup-server.sh to create .env}
+      POSTGRES_DB: crm
+    # Starts PostgreSQL with the TLS certificate made by setup-server.sh.
+    entrypoint: ['/bin/sh', '/opt/postgres-tls.sh']
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres-tls.sh:/opt/postgres-tls.sh:ro
+      - ./secrets/db-tls:/tls-source:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U crm -d crm']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    networks: [internal]
+
+  # One-off: applies pending database migrations, then exits.
+  migrate:
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+      target: migrate
+    restart: 'no'
+    environment:
+      DB_HOST: postgres
+      DB_NAME: crm
+      DB_USER: crm
+      DB_PASSWORD: ${DB_PASSWORD}
+      DATABASE_SSL_CA_FILE: /certs/db-ca.pem
+      MIGRATE_SSL_ACCEPT: ${MIGRATE_SSL_ACCEPT:-strict}
+    volumes:
+      - ./secrets/db-tls/ca.crt:/certs/db-ca.pem:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [internal]
+
+  api:
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+      target: runtime
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      LOG_PRETTY: 'false'
+      PORT: 4000
+      DB_HOST: postgres
+      DB_NAME: crm
+      DB_USER: crm
+      DB_PASSWORD: ${DB_PASSWORD}
+      # Encrypted and checked against the server's own certificate authority.
+      DATABASE_SSL: verify-full
+      DATABASE_SSL_CA_FILE: /certs/db-ca.pem
+      PUBLIC_WEB_URL: https://${CRM_DOMAIN:?set CRM_DOMAIN in .env}
+      PUBLIC_API_URL: https://${CRM_DOMAIN}
+      CORS_ORIGINS: https://${CRM_DOMAIN}
+      COGNITO_REGION: ${COGNITO_REGION:-ap-southeast-2}
+      COGNITO_USER_POOL_ID: ${COGNITO_USER_POOL_ID:?set COGNITO_USER_POOL_ID in .env}
+      COGNITO_CLIENT_ID: ${COGNITO_CLIENT_ID:?set COGNITO_CLIENT_ID in .env}
+      COGNITO_DOMAIN: ${COGNITO_DOMAIN:?set COGNITO_DOMAIN in .env}
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?run setup-server.sh to create .env}
+      EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-}
+      EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-}
+    volumes:
+      - ./secrets/db-tls/ca.crt:/certs/db-ca.pem:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [internal]
+
+  web:
+    build:
+      context: ../..
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    environment:
+      API_INTERNAL_URL: http://api:4000
+      PUBLIC_WEB_URL: https://${CRM_DOMAIN}
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [internal]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      CRM_DOMAIN: ${CRM_DOMAIN}
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+    networks: [internal]
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
+
+networks:
+  internal:

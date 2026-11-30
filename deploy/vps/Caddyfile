@@ -1,0 +1,23 @@
+# HTTPS for the CRM. Caddy obtains and renews the Let's Encrypt certificate for CRM_DOMAIN by itself
+# once the domain's DNS points at this server.
+{$CRM_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# The API's interactive documentation is for developers only.
+	@docs path /api/docs /api/docs/* /api/docs-json
+	respond @docs 404
+
+	# Webhooks (WhatsApp, e-mail events) and health checks go straight to the API; everything else
+	# is the web app, which calls the API on the private network.
+	@api path /api/*
+	reverse_proxy @api api:4000
+
+	reverse_proxy web:3000
+}

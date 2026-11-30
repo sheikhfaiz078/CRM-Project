@@ -1,0 +1,23 @@
+{
+  "name": "@crm/infra",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AWS CDK infrastructure for the CRM platform (development, staging, production)",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "test": "tsc -p tsconfig.json && node --test dist/test/stacks.test.js",
+    "synth": "tsc -p tsconfig.json && cdk synth --quiet",
+    "cdk": "cdk"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "^2.230.0",
+    "constructs": "^10.4.2"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "aws-cdk": "^2.1033.0",
+    "typescript": "~6.0.3"
+  }
+}

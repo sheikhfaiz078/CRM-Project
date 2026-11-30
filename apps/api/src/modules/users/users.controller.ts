@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import type { AuthContext } from '../../common/request-context';
@@ -40,12 +40,37 @@ export class UsersController {
 
   @Patch(':id')
   @RequirePermission('user.manage')
-  @ApiOperation({ summary: "Change a member's roles, manager or status" })
+  @ApiOperation({
+    summary: "Change a member's roles, manager, status or staff profile",
+    description:
+      'Only administrators (role.manage) can give or change the Administrator role, and nobody can give a ' +
+      'role carrying permissions they do not hold. Name and mobile can be changed only for people who ' +
+      'belong to this organisation alone.',
+  })
   update(
     @Ctx() ctx: AuthContext,
     @Param({ schema: idParam }) params: z.infer<typeof idParam>,
     @Body({ schema: updateMemberBody }) body: z.infer<typeof updateMemberBody>,
   ) {
     return this.users.update(ctx, params.id, body);
+  }
+
+  @Post(':id/resend-invitation')
+  @RequirePermission('user.manage')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'E-mail the sign-in invitation again (only before the first sign-in)' })
+  resendInvitation(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: z.infer<typeof idParam>) {
+    return this.users.resendInvitation(ctx, params.id);
+  }
+
+  @Post(':id/reset-password')
+  @RequirePermission('user.manage')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Have Amazon Cognito e-mail a password-reset code',
+    description: 'The CRM never sees, sets or stores passwords.',
+  })
+  resetPassword(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: z.infer<typeof idParam>) {
+    return this.users.resetPassword(ctx, params.id);
   }
 }

@@ -48,7 +48,9 @@ export default function SelectOrganizationPage() {
 async function Organizations() {
   const me = await api<Me>('/auth/me');
   if (me.organizations.length === 0) {
-    return <p className="text-sm text-muted-foreground">You are not an active member of any organisation yet.</p>;
+    return (
+      <p className="text-sm text-muted-foreground">You are not an active member of any organisation yet.</p>
+    );
   }
   return (
     <ul className="flex flex-col gap-2">
@@ -60,7 +62,9 @@ async function Organizations() {
               <Building2 data-icon="inline-start" />
               <span className="flex flex-col items-start">
                 <span className="font-medium">{org.name}</span>
-                <span className="text-xs text-muted-foreground">{org.roles.map((r) => r.name).join(', ')}</span>
+                <span className="text-xs text-muted-foreground">
+                  {org.roles.map((r) => r.name).join(', ')}
+                </span>
               </span>
             </Button>
           </form>

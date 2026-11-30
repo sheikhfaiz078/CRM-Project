@@ -1,0 +1,168 @@
+name: Deploy
+
+# Continuous delivery to AWS. After CI passes on main: build the images once, release them to
+# staging (migrations + rolling update + smoke tests), then to production once a reviewer approves
+# the "production" environment. Manual runs deploy (or roll back to) any tag in any environment.
+#
+# One-time set-up (see docs/platform/AWS_DEPLOYMENT.md):
+#   - repository variable AWS_DEPLOY_ROLE_ARN = output DeployRoleArn of the CrmShared stack
+#   - environments development, staging and production; production with required reviewers
+# No AWS keys are stored in GitHub: jobs get short-lived credentials through OpenID Connect.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment
+        type: choice
+        options: [development, staging, production]
+        default: staging
+      image_tag:
+        description: Image tag (git commit) to deploy. Empty = build the selected commit
+        required: false
+      skip_migrations:
+        description: Skip database migrations (rollback to an older version with the same schema)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  AWS_REGION: ap-southeast-2
+
+jobs:
+  images:
+    name: Build images
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
+      (github.event_name == 'workflow_dispatch' && inputs.image_tag == '')
+    # Native ARM runner: the containers run on AWS Graviton (ARM64).
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - id: tag
+        run: echo "tag=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: crm-images-${{ github.run_id }}
+      - uses: aws-actions/amazon-ecr-login@v2
+        id: ecr
+      - uses: docker/setup-buildx-action@v4
+      - name: Build and push crm-api, crm-migrate and crm-web
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          build() {
+            if aws ecr describe-images --repository-name "crm-$1" --image-ids imageTag="$TAG" >/dev/null 2>&1; then
+              echo "crm-$1:$TAG already exists (tags are immutable)"; return
+            fi
+            docker buildx build --platform linux/arm64 -f "$2" --target "$3" \
+              --cache-from "type=gha,scope=$1" --cache-to "type=gha,mode=max,scope=$1" \
+              -t "$REGISTRY/crm-$1:$TAG" --push .
+          }
+          build api apps/api/Dockerfile runtime
+          build migrate apps/api/Dockerfile migrate
+          build web apps/web/Dockerfile runtime
+
+  development:
+    name: Release to development
+    needs: images
+    if: >-
+      always() && github.event_name == 'workflow_dispatch' && inputs.environment == 'development' &&
+      (needs.images.result == 'success' || needs.images.result == 'skipped')
+    runs-on: ubuntu-latest
+    environment: development
+    concurrency: deploy-development
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Migrate, roll out, smoke test
+        run: >-
+          node infra/scripts/deploy.mjs release dev
+          "${{ inputs.image_tag || needs.images.outputs.tag }}"
+          ${{ inputs.skip_migrations && '--skip-migrations' || '' }}
+
+  staging:
+    name: Release to staging
+    needs: images
+    if: >-
+      always() && (needs.images.result == 'success' || needs.images.result == 'skipped') &&
+      (github.event_name == 'workflow_run' || inputs.environment == 'staging' || inputs.environment == 'production')
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: ${{ steps.url.outputs.url }}
+    concurrency: deploy-staging
+    timeout-minutes: 40
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Migrate, roll out, smoke test
+        id: release
+        run: |
+          TAG="${{ inputs.image_tag || needs.images.outputs.tag }}"
+          node infra/scripts/deploy.mjs release staging "$TAG" ${{ inputs.skip_migrations && '--skip-migrations' || '' }}
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - id: url
+        if: always()
+        run: echo "url=$(aws cloudformation describe-stacks --stack-name Crm-staging --query "Stacks[0].Outputs[?OutputKey=='AppUrl'].OutputValue" --output text)" >> "$GITHUB_OUTPUT"
+
+  production:
+    name: Release to production
+    needs: staging
+    if: >-
+      needs.staging.result == 'success' &&
+      (github.event_name == 'workflow_run' || inputs.environment == 'production')
+    runs-on: ubuntu-latest
+    # Waits for a required reviewer (configure on the "production" environment in GitHub).
+    environment:
+      name: production
+      url: ${{ steps.url.outputs.url }}
+    concurrency: deploy-production
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Snapshot, migrate, roll out, smoke test
+        run: >-
+          node infra/scripts/deploy.mjs release prod "${{ needs.staging.outputs.tag }}"
+          ${{ inputs.skip_migrations && '--skip-migrations' || '' }}
+      - id: url
+        if: always()
+        run: echo "url=$(aws cloudformation describe-stacks --stack-name Crm-prod --query "Stacks[0].Outputs[?OutputKey=='AppUrl'].OutputValue" --output text)" >> "$GITHUB_OUTPUT"

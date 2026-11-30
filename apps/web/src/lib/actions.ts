@@ -20,7 +20,10 @@ export function toActionState(error: unknown): ActionState {
       code: error.code,
       message: error.code === 'VALIDATION_FAILED' ? 'Please correct the highlighted fields.' : error.message,
       fieldErrors,
-      details: !Array.isArray(error.details) && error.details ? (error.details as Record<string, unknown>) : undefined,
+      details:
+        !Array.isArray(error.details) && error.details
+          ? (error.details as Record<string, unknown>)
+          : undefined,
     };
   }
   return { ok: false, message: 'Something went wrong. Please try again.' };

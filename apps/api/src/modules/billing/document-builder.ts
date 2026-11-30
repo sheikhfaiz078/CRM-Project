@@ -1,10 +1,15 @@
 import { Injectable } from '@nestjs/common';
-import type { CompanySettings, Customer, CustomerAddress, Prisma } from '@crm/db';
+import { Prisma, type CompanySettings, type Customer, type CustomerAddress } from '@crm/db';
 import { z } from 'zod';
+import { localDate } from '../../common/dates';
 import { notFound, unprocessable } from '../../common/errors';
+import { GST_RATE_MESSAGE, isGstRate } from '../../common/gst-reference';
 import { hsnCode } from '../../common/india';
 import { money, optionalText, quantity, rate, stateCode } from '../../common/schemas';
-import type { Tx } from '../../prisma/tenant-db.service';
+import type { AuthContext } from '../../common/request-context';
+import { TenantDb, type Tx } from '../../prisma/tenant-db.service';
+import type { AuditService } from '../core/audit.service';
+import { PricingService, type ResolvedPrice } from '../products/pricing';
 import { calculateGst, GstInputError, supplyTypeFor, type GstLineInput, type SupplyKind } from './gst';
 
 export const itemInput = z.object({
@@ -20,7 +25,7 @@ export const itemInput = z.object({
   unitPrice: money.optional(),
   discountType: z.enum(['percent', 'amount']).default('percent'),
   discountValue: money.default('0'),
-  gstRate: rate.optional(),
+  gstRate: rate.refine(isGstRate, GST_RATE_MESSAGE).optional(),
   cessRate: rate.optional(),
 });
 export type ItemInput = z.infer<typeof itemInput>;
@@ -78,6 +83,29 @@ export function inputsFromItems(items: StoredItem[]): ItemInput[] {
   }));
 }
 
+/** How each catalogue line compares with the product's pricing (for the builder and for audit). */
+export interface LinePricing {
+  lineNo: number;
+  productId: string;
+  /** Price the rules suggest for this customer, quantity and date. */
+  suggested: ResolvedPrice;
+  /** Unit price after line and overall discounts, before GST. */
+  netUnitPrice: string;
+  status: 'ok' | 'below_minimum' | 'above_maximum';
+  /** Outside the limits, not already on the document, and the user cannot approve it. */
+  needsApproval: boolean;
+}
+
+export interface PricingOptions {
+  ctx: AuthContext;
+  /** Rules are evaluated for this date (the document date). */
+  date: string;
+  /** 'enforce' refuses prices outside the limits unless approved; 'report' only flags them. */
+  mode: 'enforce' | 'report';
+  /** Lines already saved on this document: keeping their prices needs no new approval. */
+  existing?: { productId: string | null; quantity: Prisma.Decimal; taxableValue: Prisma.Decimal }[];
+}
+
 export interface BuiltDocument {
   customer: Customer & { addresses: CustomerAddress[] };
   settings: CompanySettings;
@@ -99,6 +127,8 @@ export interface BuiltDocument {
   };
   taxTotal: string;
   items: Omit<Prisma.QuotationItemCreateManyInput, 'quotationId'>[];
+  /** Present when the build was asked to apply pricing rules and limits. */
+  pricing?: LinePricing[];
 }
 
 function address(a: CustomerAddress | undefined) {
@@ -170,12 +200,71 @@ export function partySnapshots(customer: Customer & { addresses: CustomerAddress
 }
 
 /**
+ * Records prices outside the minimum/maximum that a user with quotation.discount_approve put on a
+ * document (the approval), so managers can review every exception later.
+ */
+export async function recordPriceExceptions(
+  audit: AuditService,
+  tx: Tx,
+  ctx: AuthContext,
+  quotationId: string,
+  built: BuiltDocument,
+  existing: PricingOptions['existing'] = [],
+) {
+  const agreed = new Set(
+    existing
+      .filter((line) => line.productId && !new Prisma.Decimal(line.quantity).isZero())
+      .map(
+        (line) => `${line.productId}:${new Prisma.Decimal(line.taxableValue).div(line.quantity).toFixed(2)}`,
+      ),
+  );
+  const exceptions = (built.pricing ?? []).filter(
+    (line) => line.status !== 'ok' && !agreed.has(`${line.productId}:${line.netUnitPrice}`),
+  );
+  if (exceptions.length === 0) return;
+  await audit.record(tx, ctx, {
+    action: 'quotation.price_exception_approved',
+    entityType: 'quotation',
+    entityId: quotationId,
+    after: exceptions.map((line) => ({
+      lineNo: line.lineNo,
+      productId: line.productId,
+      netUnitPrice: line.netUnitPrice,
+      status: line.status,
+      minSellingPrice: line.suggested.minSellingPrice,
+      maxSellingPrice: line.suggested.maxSellingPrice,
+    })),
+  });
+}
+
+/**
  * Resolves product defaults, determines the place of supply and supply type, and computes every
  * line and total with the GST engine. Nothing is trusted from the client except quantities,
  * prices and discounts it is allowed to set.
  */
 @Injectable()
 export class DocumentBuilder {
+  constructor(
+    private readonly db: TenantDb,
+    private readonly prices: PricingService,
+  ) {}
+
+  /** Totals and lines as they would be saved, without saving (live preview in the builders). */
+  preview(ctx: AuthContext, body: z.infer<typeof previewInput>) {
+    return this.db.run(ctx.organizationId, async (tx) => {
+      const built = await this.build(tx, ctx.organizationId, body, {
+        pricing: { ctx, date: localDate(new Date(), ctx.timezone), mode: 'report' },
+      });
+      return {
+        placeOfSupplyState: built.placeOfSupplyState,
+        supplyType: built.supplyType,
+        totals: { ...built.totals, taxTotal: built.taxTotal },
+        items: built.items,
+        pricing: built.pricing ?? [],
+      };
+    });
+  }
+
   async build(
     tx: Tx,
     organizationId: string,
@@ -183,6 +272,15 @@ export class DocumentBuilder {
       DocumentInput,
       'customerId' | 'placeOfSupplyState' | 'items' | 'overallDiscountType' | 'overallDiscountValue'
     >,
+    options: {
+      /** New documents need an active customer; drafts, revisions and conversions do not. */
+      requireActiveCustomer?: boolean;
+      /**
+       * New pricing decisions (new or edited lines): default prices from pricing rules and the
+       * minimum/maximum selling price check. Conversions and revisions copy prices unchanged.
+       */
+      pricing?: PricingOptions;
+    } = {},
   ): Promise<BuiltDocument> {
     const settings = await tx.companySettings.findUniqueOrThrow({ where: { organizationId } });
     if (!settings.stateCode) {
@@ -197,6 +295,13 @@ export class DocumentBuilder {
     });
     if (!customer) {
       throw notFound('Customer');
+    }
+    if (options.requireActiveCustomer && !customer.isActive) {
+      throw unprocessable(
+        'CUSTOMER_INACTIVE',
+        'This customer is deactivated. Reactivate the customer before starting a new document.',
+        [{ path: 'customerId', message: 'is deactivated' }],
+      );
     }
     const placeOfSupplyState =
       input.placeOfSupplyState ??
@@ -221,6 +326,25 @@ export class DocumentBuilder {
       ),
     );
 
+    // Pricing rules apply to catalogue lines (not charges) when this is a new pricing decision.
+    const priced = input.items.map((item) => {
+      const product = item.productId ? products.get(item.productId) : undefined;
+      return options.pricing && product && item.itemType !== 'charge' ? product : undefined;
+    });
+    const resolvedPrices = options.pricing
+      ? await this.prices.resolveLines(
+          tx,
+          organizationId,
+          customer,
+          priced.flatMap((product, index) =>
+            product ? [{ product, quantity: input.items[index].quantity }] : [],
+          ),
+          options.pricing.date,
+        )
+      : [];
+    let next = 0;
+    const suggestions = priced.map((product) => (product ? resolvedPrices[next++] : undefined));
+
     const resolved = input.items.map((item, index) => {
       const product = item.productId ? products.get(item.productId) : undefined;
       if (item.productId && !product) {
@@ -228,12 +352,17 @@ export class DocumentBuilder {
           { path: `items.${index}.productId`, message: 'product not found' },
         ]);
       }
+      const labels: Record<string, string> = {
+        description: 'description',
+        unitPrice: 'price',
+        gstRate: 'GST rate',
+      };
       const missing = (field: string) =>
-        unprocessable('ITEM_INCOMPLETE', `Line ${index + 1} needs a ${field} (or a productId)`, [
+        unprocessable('ITEM_INCOMPLETE', `Line ${index + 1} needs a ${labels[field] ?? field}`, [
           { path: `items.${index}.${field}`, message: 'is required' },
         ]);
       const description = item.description ?? product?.name;
-      const unitPrice = item.unitPrice ?? product?.sellingPrice.toString();
+      const unitPrice = item.unitPrice ?? suggestions[index]?.unitPrice ?? product?.sellingPrice.toString();
       const gstRate = item.gstRate ?? product?.gstRate.toString();
       if (!description) throw missing('description');
       if (unitPrice === undefined) throw missing('unitPrice');
@@ -269,8 +398,13 @@ export class DocumentBuilder {
       throw error;
     }
 
+    const pricing = options.pricing
+      ? this.checkPrices(input.items, result.lines, suggestions, options.pricing)
+      : undefined;
+
     const { taxTotal, ...totals } = result.totals;
     return {
+      pricing,
       customer,
       settings,
       placeOfSupplyState,
@@ -305,5 +439,63 @@ export class DocumentBuilder {
         };
       }),
     };
+  }
+  /**
+   * Compares each catalogue line's net unit price (after line and overall discounts) with the
+   * product's minimum and maximum selling price. A price already saved on the document stays
+   * allowed; anything new outside the limits needs quotation.discount_approve.
+   */
+  private checkPrices(
+    items: ItemInput[],
+    lines: { taxableValue: string }[],
+    suggestions: (ResolvedPrice | undefined)[],
+    pricing: PricingOptions,
+  ): LinePricing[] {
+    const canApprove = pricing.ctx.permissions.has('quotation.discount_approve');
+    const kept = new Map<string, { low: Prisma.Decimal; high: Prisma.Decimal }>();
+    for (const line of pricing.existing ?? []) {
+      if (!line.productId || new Prisma.Decimal(line.quantity).isZero()) continue;
+      const net = new Prisma.Decimal(line.taxableValue).div(line.quantity);
+      const known = kept.get(line.productId);
+      kept.set(line.productId, {
+        low: known && known.low.lt(net) ? known.low : net,
+        high: known && known.high.gt(net) ? known.high : net,
+      });
+    }
+    const checked = items.flatMap((item, index): LinePricing[] => {
+      const suggested = suggestions[index];
+      if (!suggested || !item.productId) return [];
+      const net = new Prisma.Decimal(lines[index].taxableValue).div(item.quantity);
+      const below = suggested.minSellingPrice !== null && net.lt(suggested.minSellingPrice);
+      const above = suggested.maxSellingPrice !== null && net.gt(suggested.maxSellingPrice);
+      const previous = kept.get(item.productId);
+      const alreadyAgreed =
+        previous !== undefined && (below ? net.gte(previous.low) : above ? net.lte(previous.high) : true);
+      return [
+        {
+          lineNo: index + 1,
+          productId: item.productId,
+          suggested,
+          netUnitPrice: net.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP).toFixed(2),
+          status: below ? 'below_minimum' : above ? 'above_maximum' : 'ok',
+          needsApproval: (below || above) && !alreadyAgreed && !canApprove,
+        },
+      ];
+    });
+    const refused = checked.filter((line) => line.needsApproval);
+    if (pricing.mode === 'enforce' && refused.length) {
+      throw unprocessable(
+        'PRICE_APPROVAL_REQUIRED',
+        'A price is outside the allowed range. Ask a sales manager to approve it, or change the price.',
+        refused.map((line) => ({
+          path: `items.${line.lineNo - 1}.unitPrice`,
+          message:
+            line.status === 'below_minimum'
+              ? `net price ${line.netUnitPrice} is below the minimum selling price ${line.suggested.minSellingPrice}`
+              : `net price ${line.netUnitPrice} is above the maximum selling price ${line.suggested.maxSellingPrice}`,
+        })),
+      );
+    }
+    return checked;
   }
 }

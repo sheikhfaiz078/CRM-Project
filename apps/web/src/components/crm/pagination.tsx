@@ -24,7 +24,10 @@ export function Pagination({
   const from = meta.total === 0 ? 0 : (meta.page - 1) * meta.pageSize + 1;
   const to = Math.min(meta.page * meta.pageSize, meta.total);
   return (
-    <nav aria-label="Pagination" className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
+    <nav
+      aria-label="Pagination"
+      className="flex items-center justify-between gap-2 text-sm text-muted-foreground"
+    >
       <span>
         Showing {from} to {to} of {meta.total}
       </span>

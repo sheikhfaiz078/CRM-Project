@@ -93,10 +93,22 @@ export const statusBody = z
 
 export const assignBody = z.object({ userId: z.uuid(), note: optionalText(500) });
 export const bulkAssignBody = z.object({ leadIds: z.array(z.uuid()).min(1).max(200), userId: z.uuid() });
-export const transferBody = z.object({
+const transferFields = {
   toUserId: z.uuid(),
   reason: z.string().trim().min(10, 'give a reason of at least 10 characters').max(1000),
+  remarks: optionalText(1000).describe('Optional notes kept with the transfer record'),
   transferFollowUps: z.boolean().default(true).describe('Move pending follow-ups to the new executive'),
+};
+export const transferBody = z.object(transferFields);
+export const bulkTransferBody = z.object({
+  ...transferFields,
+  leadIds: z.array(z.uuid()).min(1).max(200),
+  fromUserId: z
+    .uuid()
+    .optional()
+    .describe(
+      'Only transfer if each lead is still owned by this executive (guards against changes meanwhile)',
+    ),
 });
 export const activityBody = z.object({
   type: z.enum(['note', 'call', 'email', 'whatsapp', 'meeting']),
@@ -109,7 +121,8 @@ export const convertBody = z.object({
 export const historyQuery = z.object({
   ...pagination,
   leadId: z.uuid().optional(),
-  userId: z.uuid().optional(),
+  userId: z.uuid().optional().describe('Transfers from or to this executive'),
+  q: z.string().trim().max(100).optional().describe('Lead number, contact or company'),
   from: isoDate.optional(),
   to: isoDate.optional(),
 });

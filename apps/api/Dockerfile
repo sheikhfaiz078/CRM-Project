@@ -22,12 +22,22 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm install --offline --frozen-lockfile --filter "@crm/api..."
 RUN pnpm --filter "@crm/api..." run build
 RUN pnpm --filter @crm/api deploy --prod --legacy /prod/api
+# The migration image needs only the database package with the Prisma CLI (a dev dependency).
+RUN pnpm --filter @crm/db deploy --legacy /prod/db
 
-# 2. Migration task: applies pending Prisma migrations, then exits.
-#    Needs DATABASE_URL at run time (from Secrets Manager in AWS).
-FROM builder AS migrate
-WORKDIR /repo/packages/db
-CMD ["pnpm", "exec", "prisma", "migrate", "deploy"]
+# Amazon RDS certificate authorities, so connections to the database verify the server (TLS).
+FROM base AS certs
+ADD https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /certs/rds-global-bundle.pem
+
+# 2. Migration task: applies pending Prisma migrations, then exits. Needs DATABASE_URL, or the RDS
+#    secret's parts (DB_HOST, DB_NAME, DB_USER, DB_PASSWORD) at run time - from Secrets Manager in AWS.
+FROM node:${NODE_VERSION} AS migrate
+WORKDIR /app
+RUN addgroup -S app && adduser -S app -G app
+COPY --from=builder /prod/db ./
+COPY --from=certs /certs/rds-global-bundle.pem /certs/rds-global-bundle.pem
+USER app
+CMD ["node", "scripts/migrate-deploy.mjs"]
 
 # 3. Minimal runtime image: production dependencies only, non-root user.
 FROM node:${NODE_VERSION} AS runtime
@@ -36,6 +46,7 @@ ENV NODE_ENV=production \
 WORKDIR /app
 RUN addgroup -S app && adduser -S app -G app
 COPY --from=builder --chown=app:app /prod/api ./
+COPY --from=certs /certs/rds-global-bundle.pem /certs/rds-global-bundle.pem
 USER app
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

@@ -326,7 +326,6 @@ const REPORT_TYPES = Object.keys(REPORTS) as [ReportType, ...ReportType[]];
 const typeParam = z.object({ type: z.enum(REPORT_TYPES) });
 const reportQuery = z.object({ ...rangeQuery, format: z.enum(['json', 'csv']).default('json') });
 
-
 @Injectable()
 export class ReportsService {
   constructor(

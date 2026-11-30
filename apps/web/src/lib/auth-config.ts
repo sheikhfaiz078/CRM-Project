@@ -3,6 +3,8 @@ import { publicApi } from './api';
 
 export interface AuthConfig {
   configured: boolean;
+  /** Names of the API settings that are not set (never their values). */
+  missing?: string[];
   region: string;
   userPoolId: string | null;
   clientId: string | null;
@@ -14,7 +16,4 @@ export async function getAuthConfig(): Promise<AuthConfig | null> {
   return publicApi<AuthConfig>('/auth/config').catch(() => null);
 }
 
-/** Only same-site relative paths are allowed as a post-sign-in destination (no open redirects). */
-export function safeNext(value: string | null | undefined): string {
-  return value && value.startsWith('/') && !value.startsWith('//') && !value.startsWith('/\\') ? value : '/';
-}
+export { safeNext } from './safe-next';

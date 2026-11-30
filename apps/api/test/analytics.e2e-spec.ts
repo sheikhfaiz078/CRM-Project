@@ -102,7 +102,8 @@ describe('Dashboard and reports (reconciled against known data)', () => {
     const response = await ctx.http().get('/api/v1/dashboard/summary').set(org.admin.headers).expect(200);
     expect(response.body).toMatchObject({
       scope: 'org',
-      leads: { createdInRange: 5, awaitingAssignment: 1, open: 4, wonInRange: 1 },
+      leads: { total: 5, createdInRange: 5, awaitingAssignment: 1, open: 4, assignedOpen: 3, wonInRange: 1 },
+      followUps: { pending: 0 },
       financial: {
         invoicesIssuedInRange: 2,
         invoicedValue: '17700.00',
@@ -123,6 +124,36 @@ describe('Dashboard and reports (reconciled against known data)', () => {
     expect(charts.body.leadsByMonth).toHaveLength(3);
     expect(charts.body.leadsByMonth.at(-1)).toMatchObject({ created: 3, won: 1 });
     expect(charts.body.revenueByMonth).toBeNull();
+  });
+
+  it('shows invoiced figures but never collections to a role that cannot read payments', async () => {
+    const role = await ctx
+      .http()
+      .post('/api/v1/roles')
+      .set(org.admin.headers)
+      .send({
+        name: 'Billing viewer',
+        permissions: [
+          { permission: 'dashboard.read', scope: 'org' },
+          { permission: 'invoice.read', scope: 'org' },
+        ],
+      })
+      .expect(201);
+    org.roleIds[role.body.key] = role.body.id;
+    const viewer = await addMember(ctx, org, [role.body.key]);
+
+    const summary = await ctx.http().get('/api/v1/dashboard/summary').set(viewer.headers).expect(200);
+    expect(summary.body.financial).toMatchObject({ invoicedValue: '17700.00', collectedInRange: null });
+    const charts = await ctx.http().get('/api/v1/dashboard/charts?months=1').set(viewer.headers).expect(200);
+    expect(charts.body.revenueByMonth).toEqual([
+      { month: expect.any(String), invoiced: '17700.00', collected: null },
+    ]);
+    const admin = await ctx
+      .http()
+      .get('/api/v1/dashboard/charts?months=1')
+      .set(org.admin.headers)
+      .expect(200);
+    expect(admin.body.revenueByMonth[0]).toMatchObject({ invoiced: '17700.00', collected: '5000.00' });
   });
 
   it('reconciles the GST summary and sales register with the issued invoices', async () => {

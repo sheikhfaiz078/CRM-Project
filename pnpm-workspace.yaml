@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  - infra
 
 # pnpm 10 blocks install scripts by default; allow only the ones these tools need.
 onlyBuiltDependencies:
@@ -12,3 +13,8 @@ onlyBuiltDependencies:
   - prisma
   - sharp
   - unrs-resolver
+
+# Security fixes for transitive dependencies (keep until the parent packages update).
+overrides:
+  # GHSA-7589-6fvf-x4pw (ReDoS); Prisma's config loader pins effect 3.20.0.
+  'effect@<3.22.1': ^3.22.1

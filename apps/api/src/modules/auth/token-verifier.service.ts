@@ -68,7 +68,7 @@ export class TokenVerifier {
 
   private async verify(token: string, audience?: string): Promise<JWTPayload> {
     if (!this.keys) {
-      throw notConfigured('Sign-in (Amazon Cognito)');
+      throw notConfigured('Sign-in (Amazon Cognito)', { service: 'sign_in' });
     }
     try {
       const { payload } = await jwtVerify(token, this.keys, {

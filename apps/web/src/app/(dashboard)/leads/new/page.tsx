@@ -32,7 +32,9 @@ async function NewLeadFormLoader() {
       ? api<Page<ProductOption>>('/products', { query: { pageSize: 100, isActive: 'true' } })
       : Promise.resolve(null),
     can(session, 'lead.assign')
-      ? api<Page<Member>>('/users', { query: { permission: 'lead.receive', status: 'active', pageSize: 100 } })
+      ? api<Page<Member>>('/users', {
+          query: { permission: 'lead.receive', status: 'active', pageSize: 100 },
+        })
       : Promise.resolve(null),
   ]);
   return (

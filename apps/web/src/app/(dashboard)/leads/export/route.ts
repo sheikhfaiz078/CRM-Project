@@ -14,13 +14,17 @@ export async function GET(request: NextRequest) {
   const response = await apiResponse('/leads/export', { query });
   if (!response.ok) {
     const body = (await response.json().catch(() => ({}))) as { message?: string };
-    return new Response(body.message ?? 'Export failed', { status: response.status, headers: { 'Content-Type': 'text/plain' } });
+    return new Response(body.message ?? 'Export failed', {
+      status: response.status,
+      headers: { 'Content-Type': 'text/plain' },
+    });
   }
   return new Response(response.body, {
     status: 200,
     headers: {
       'Content-Type': response.headers.get('content-type') ?? 'text/csv; charset=utf-8',
-      'Content-Disposition': response.headers.get('content-disposition') ?? 'attachment; filename="leads.csv"',
+      'Content-Disposition':
+        response.headers.get('content-disposition') ?? 'attachment; filename="leads.csv"',
       'Cache-Control': 'no-store',
     },
   });

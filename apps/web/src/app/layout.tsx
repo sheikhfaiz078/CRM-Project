@@ -1,15 +1,21 @@
 import type { Metadata } from 'next';
-import { Geist_Mono, Inter } from 'next/font/google';
+import { Geist_Mono, Roboto } from 'next/font/google';
 import { ThemeProvider } from '@/components/theme-provider';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import './globals.css';
 
-const sans = Inter({ variable: '--font-sans', subsets: ['latin'] });
+// Roboto, as on avonfitnessmaharashtra.in; Black (900) italic is used for page titles.
+const sans = Roboto({
+  variable: '--font-sans',
+  subsets: ['latin'],
+  weight: ['400', '500', '700', '900'],
+  style: ['normal', 'italic'],
+});
 const mono = Geist_Mono({ variable: '--font-mono', subsets: ['latin'] });
 
 export const metadata: Metadata = {
-  title: { default: 'CRM Platform', template: '%s · CRM Platform' },
-  description: 'Lead management, WhatsApp and GST billing for growing businesses.',
+  title: { default: 'Avon Fitness CRM', template: '%s · Avon Fitness CRM' },
+  description: 'Avon Fitness Maharashtra: CRM and business management system.',
   robots: { index: false, follow: false },
 };
 

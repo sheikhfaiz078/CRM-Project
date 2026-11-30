@@ -13,13 +13,31 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { api } from '@/lib/api';
-import { formatDate, formatDateTime, formatPhone, PRIORITY_LABELS, SOURCE_LABELS, STATUS_LABELS } from '@/lib/format';
+import {
+  formatDate,
+  formatDateTime,
+  formatPhone,
+  PRIORITY_LABELS,
+  SOURCE_LABELS,
+  STATUS_LABELS,
+} from '@/lib/format';
 import { can, getSession } from '@/lib/session-data';
 import type { Campaign, Lead, Member, Page } from '@/lib/types';
 
 export const metadata: Metadata = { title: 'Leads' };
 
-const FILTER_KEYS = ['q', 'status', 'priority', 'source', 'assignedToId', 'qrCampaignId', 'createdFrom', 'createdTo', 'sort', 'page'] as const;
+const FILTER_KEYS = [
+  'q',
+  'status',
+  'priority',
+  'source',
+  'assignedToId',
+  'qrCampaignId',
+  'createdFrom',
+  'createdTo',
+  'sort',
+  'page',
+] as const;
 type Filters = Partial<Record<(typeof FILTER_KEYS)[number], string>>;
 
 const SORTS = [
@@ -42,7 +60,9 @@ function readFilters(params: Record<string, string | string[] | undefined>): Fil
 export default function LeadsPage({ searchParams }: PageProps<'/leads'>) {
   return (
     <div className="flex flex-col gap-6">
-      <Suspense fallback={<PageHeader title="Leads" description="Every enquiry and opportunity in one place." />}>
+      <Suspense
+        fallback={<PageHeader title="Leads" description="Every enquiry and opportunity in one place." />}
+      >
         <LeadsHeader searchParams={searchParams} />
       </Suspense>
       <Suspense fallback={<LeadsSkeleton />}>
@@ -54,7 +74,9 @@ export default function LeadsPage({ searchParams }: PageProps<'/leads'>) {
 
 async function LeadsHeader({ searchParams }: { searchParams: PageProps<'/leads'>['searchParams'] }) {
   const [session, filters] = await Promise.all([getSession(), searchParams.then(readFilters)]);
-  const exportQuery = new URLSearchParams(Object.entries(filters).filter(([key]) => key !== 'page') as [string, string][]);
+  const exportQuery = new URLSearchParams(
+    Object.entries(filters).filter(([key]) => key !== 'page') as [string, string][],
+  );
   return (
     <PageHeader
       title="Leads"
@@ -97,9 +119,13 @@ async function LeadsResults({ searchParams }: { searchParams: PageProps<'/leads'
       },
     }),
     can(session, 'user.read')
-      ? api<Page<Member>>('/users', { query: { permission: 'lead.receive', pageSize: 100, status: 'active' } })
+      ? api<Page<Member>>('/users', {
+          query: { permission: 'lead.receive', pageSize: 100, status: 'active' },
+        })
       : Promise.resolve(null),
-    can(session, 'qr.read') ? api<Page<Campaign>>('/qr-campaigns', { query: { pageSize: 100 } }) : Promise.resolve(null),
+    can(session, 'qr.read')
+      ? api<Page<Campaign>>('/qr-campaigns', { query: { pageSize: 100 } })
+      : Promise.resolve(null),
   ]);
   const timeZone = session.organization.timezone;
 
@@ -110,7 +136,13 @@ async function LeadsResults({ searchParams }: { searchParams: PageProps<'/leads'
           <form method="get" action="/leads" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="flex flex-col gap-1.5 sm:col-span-2">
               <Label htmlFor="q">Search</Label>
-              <Input id="q" name="q" type="search" defaultValue={filters.q} placeholder="Lead number, name, company, phone or e-mail" />
+              <Input
+                id="q"
+                name="q"
+                type="search"
+                defaultValue={filters.q}
+                placeholder="Lead number, name, company, phone or e-mail"
+              />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="status">Status</Label>
@@ -120,7 +152,10 @@ async function LeadsResults({ searchParams }: { searchParams: PageProps<'/leads'
                 defaultValue={filters.status ?? 'all'}
                 options={[
                   { value: 'all', label: 'All statuses' },
-                  { value: 'new,assigned,contacted,interested,follow_up,quotation_sent,negotiation', label: 'All open' },
+                  {
+                    value: 'new,assigned,contacted,interested,follow_up,quotation_sent,negotiation',
+                    label: 'All open',
+                  },
                   ...Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label })),
                 ]}
               />
@@ -131,7 +166,10 @@ async function LeadsResults({ searchParams }: { searchParams: PageProps<'/leads'
                 id="priority"
                 name="priority"
                 defaultValue={filters.priority ?? 'all'}
-                options={[{ value: 'all', label: 'Any priority' }, ...Object.entries(PRIORITY_LABELS).map(([value, label]) => ({ value, label }))]}
+                options={[
+                  { value: 'all', label: 'Any priority' },
+                  ...Object.entries(PRIORITY_LABELS).map(([value, label]) => ({ value, label })),
+                ]}
               />
             </div>
             <div className="flex flex-col gap-1.5">
@@ -140,7 +178,10 @@ async function LeadsResults({ searchParams }: { searchParams: PageProps<'/leads'
                 id="source"
                 name="source"
                 defaultValue={filters.source ?? 'all'}
-                options={[{ value: 'all', label: 'Any source' }, ...Object.entries(SOURCE_LABELS).map(([value, label]) => ({ value, label }))]}
+                options={[
+                  { value: 'all', label: 'Any source' },
+                  ...Object.entries(SOURCE_LABELS).map(([value, label]) => ({ value, label })),
+                ]}
               />
             </div>
             {executives ? (
@@ -165,7 +206,10 @@ async function LeadsResults({ searchParams }: { searchParams: PageProps<'/leads'
                   id="qrCampaignId"
                   name="qrCampaignId"
                   defaultValue={filters.qrCampaignId ?? 'all'}
-                  options={[{ value: 'all', label: 'Any campaign' }, ...campaigns.data.map((c) => ({ value: c.id, label: c.name }))]}
+                  options={[
+                    { value: 'all', label: 'Any campaign' },
+                    ...campaigns.data.map((c) => ({ value: c.id, label: c.name })),
+                  ]}
                 />
               </div>
             ) : null}
@@ -232,8 +276,12 @@ async function LeadsResults({ searchParams }: { searchParams: PageProps<'/leads'
                     <Link href={`/leads/${lead.id}`} className="font-medium hover:underline">
                       {lead.contactName}
                     </Link>
-                    {lead.companyName ? <div className="text-sm text-muted-foreground">{lead.companyName}</div> : null}
-                    <div className="text-sm text-muted-foreground">{formatPhone(lead.mobileE164) || lead.email}</div>
+                    {lead.companyName ? (
+                      <div className="text-sm text-muted-foreground">{lead.companyName}</div>
+                    ) : null}
+                    <div className="text-sm text-muted-foreground">
+                      {formatPhone(lead.mobileE164) || lead.email}
+                    </div>
                   </TableCell>
                   <TableCell className="align-top">
                     <SourceBadge source={lead.source} campaign={lead.qrCode?.campaign.name} />
@@ -246,14 +294,22 @@ async function LeadsResults({ searchParams }: { searchParams: PageProps<'/leads'
                   </TableCell>
                   <TableCell className="align-top text-sm">
                     {lead.nextFollowUpAt ? (
-                      <span className={new Date(lead.nextFollowUpAt) < new Date() ? 'font-medium text-destructive' : undefined}>
+                      <span
+                        className={
+                          new Date(lead.nextFollowUpAt) < new Date()
+                            ? 'font-medium text-destructive'
+                            : undefined
+                        }
+                      >
                         {formatDateTime(lead.nextFollowUpAt, timeZone)}
                       </span>
                     ) : (
                       <span className="text-muted-foreground">None</span>
                     )}
                   </TableCell>
-                  <TableCell className="align-top text-sm text-muted-foreground">{formatDate(lead.createdAt, timeZone)}</TableCell>
+                  <TableCell className="align-top text-sm text-muted-foreground">
+                    {formatDate(lead.createdAt, timeZone)}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>

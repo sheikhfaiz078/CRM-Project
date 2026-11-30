@@ -1,6 +1,9 @@
 # Local development services for the CRM platform.
 #   pnpm db:start   -> starts PostgreSQL and waits until it is healthy
 #   pnpm db:stop    -> stops it (data is kept in the "pgdata" volume)
+# The whole application in containers (the same images as AWS), on http://localhost:3000:
+#   docker compose --profile app up --build
+#   (applies migrations first, then starts the API on :4000 and the web app on :3000)
 # Values come from the git-ignored .env file next to this one (copy .env.example).
 name: crm-platform
 
@@ -23,6 +26,64 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+
+  # One-off: applies pending database migrations, then exits (like the ECS migration task in AWS).
+  migrate:
+    profiles: [app]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: migrate
+    environment:
+      DB_HOST: postgres
+      DB_NAME: crm_dev
+      DB_USER: ${LOCAL_PG_USER:-crm}
+      DB_PASSWORD: ${LOCAL_PG_PASSWORD:?Set LOCAL_PG_PASSWORD in .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    profiles: [app]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: runtime
+    environment:
+      # Development mode (no Cognito or database TLS needed locally), JSON logs as in AWS.
+      NODE_ENV: development
+      LOG_PRETTY: 'false'
+      PORT: 4000
+      DB_HOST: postgres
+      DB_NAME: crm_dev
+      DB_USER: ${LOCAL_PG_USER:-crm}
+      DB_PASSWORD: ${LOCAL_PG_PASSWORD:?Set LOCAL_PG_PASSWORD in .env}
+      CORS_ORIGINS: http://localhost:3000
+      PUBLIC_WEB_URL: http://localhost:3000
+      # Sign-in needs a Cognito user pool; without one the web app says sign-in is not set up.
+      COGNITO_USER_POOL_ID: ${COGNITO_USER_POOL_ID:-}
+      COGNITO_CLIENT_ID: ${COGNITO_CLIENT_ID:-}
+      COGNITO_DOMAIN: ${COGNITO_DOMAIN:-}
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:-}
+    ports:
+      - '127.0.0.1:4000:4000'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    profiles: [app]
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      API_INTERNAL_URL: http://api:4000
+      PUBLIC_WEB_URL: http://localhost:3000
+    ports:
+      - '127.0.0.1:3000:3000'
+    depends_on:
+      api:
+        condition: service_healthy
 
 volumes:
   pgdata:

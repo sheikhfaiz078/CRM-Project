@@ -320,6 +320,58 @@
         ]
       }
     },
+    "/api/v1/auth/session": {
+      "get": {
+        "description": "Used by the web app to show only the actions you may take. The API still checks every request.",
+        "operationId": "AuthController_session",
+        "parameters": [
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Not a member of the organisation"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The current organisation and your effective permissions in it",
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
     "/api/v1/users": {
       "get": {
         "operationId": "UsersController_list",
@@ -830,7 +882,7 @@
                     "maxLength": 300
                   },
                   "permissions": {
-                    "maxItems": 46,
+                    "maxItems": 48,
                     "type": "array",
                     "items": {
                       "type": "object",
@@ -1000,7 +1052,7 @@
                     "maxLength": 300
                   },
                   "permissions": {
-                    "maxItems": 46,
+                    "maxItems": 48,
                     "type": "array",
                     "items": {
                       "type": "object",
@@ -1426,6 +1478,23 @@
                     "type": "string",
                     "pattern": "^[A-Z0-9]{1,10}$"
                   },
+                  "creditNotePrefix": {
+                    "type": "string",
+                    "pattern": "^[A-Z0-9]{1,5}$"
+                  },
+                  "debitNotePrefix": {
+                    "type": "string",
+                    "pattern": "^[A-Z0-9]{1,5}$"
+                  },
+                  "brandColor": {
+                    "type": "string",
+                    "pattern": "^#[0-9A-Fa-f]{6}$"
+                  },
+                  "signatoryName": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 120
+                  },
                   "fyStartMonth": {
                     "type": "integer",
                     "minimum": 1,
@@ -1491,6 +1560,226 @@
           }
         ],
         "summary": "Update company settings",
+        "tags": [
+          "Company settings"
+        ]
+      }
+    },
+    "/api/v1/settings/gst-readiness": {
+      "get": {
+        "description": "A practical checklist, not legal advice: have a GST practitioner review before go-live.",
+        "operationId": "SettingsController_gstReadiness",
+        "parameters": [
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `settings.read` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Checks the company set-up against the GST invoice rules (GSTIN, address, numbering, HSN)",
+        "tags": [
+          "Company settings"
+        ]
+      }
+    },
+    "/api/v1/settings/company/logo": {
+      "post": {
+        "operationId": "SettingsController_uploadLogo",
+        "parameters": [
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `settings.update` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Upload the company logo printed on documents (PNG or JPEG, max 1 MB)",
+        "tags": [
+          "Company settings"
+        ]
+      },
+      "get": {
+        "operationId": "SettingsController_logo",
+        "parameters": [
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Not a member of the organisation"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The company logo",
+        "tags": [
+          "Company settings"
+        ]
+      },
+      "delete": {
+        "operationId": "SettingsController_removeLogo",
+        "parameters": [
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `settings.update` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove the company logo",
         "tags": [
           "Company settings"
         ]
@@ -3438,9 +3727,9 @@
             "name": "q",
             "required": false,
             "in": "query",
-            "description": "Search name, SKU or HSN code",
+            "description": "Search name, SKU, product code or HSN code",
             "schema": {
-              "description": "Search name, SKU or HSN code",
+              "description": "Search name, SKU, product code or HSN code",
               "type": "string",
               "maxLength": 100
             }
@@ -3456,6 +3745,20 @@
             }
           },
           {
+            "name": "includeSubcategories",
+            "required": false,
+            "in": "query",
+            "description": "Also list products of subcategories",
+            "schema": {
+              "description": "Also list products of subcategories",
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
             "name": "isActive",
             "required": false,
             "in": "query",
@@ -3465,6 +3768,43 @@
                 "true",
                 "false"
               ]
+            }
+          },
+          {
+            "name": "gstRate",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          {
+            "name": "hsnCode",
+            "required": false,
+            "in": "query",
+            "description": "HSN/SAC code or its first digits",
+            "schema": {
+              "description": "HSN/SAC code or its first digits",
+              "type": "string",
+              "pattern": "^\\d{2,8}$"
+            }
+          },
+          {
+            "name": "attributes",
+            "required": false,
+            "in": "query",
+            "description": "Custom attribute filters, e.g. colour:Black,warranty_months:24",
+            "schema": {
+              "description": "Custom attribute filters, e.g. colour:Black,warranty_months:24",
+              "type": "string"
             }
           },
           {
@@ -3580,6 +3920,14 @@
                     "maxLength": 60,
                     "pattern": "^[A-Za-z0-9._/-]+$"
                   },
+                  "productCode": {
+                    "description": "Model or manufacturer code; unique when given",
+                    "nullable": true,
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60,
+                    "pattern": "^[A-Za-z0-9._/-]+$"
+                  },
                   "name": {
                     "type": "string",
                     "minLength": 1,
@@ -3597,10 +3945,9 @@
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   },
                   "unit": {
-                    "default": "nos",
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 20
+                    "default": "NOS",
+                    "description": "GST unit code (UQC): NOS, PCS, KGS, SET ...",
+                    "type": "string"
                   },
                   "sellingPrice": {
                     "anyOf": [
@@ -3666,6 +4013,31 @@
                   "isActive": {
                     "default": true,
                     "type": "boolean"
+                  },
+                  "customAttributes": {
+                    "description": "Values for the organisation's product attributes, keyed by attribute key",
+                    "type": "object",
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 500
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "string",
+                          "nullable": true,
+                          "enum": [
+                            null
+                          ]
+                        }
+                      ]
+                    }
                   },
                   "specifications": {
                     "maxItems": 100,
@@ -3845,6 +4217,14 @@
                     "maxLength": 60,
                     "pattern": "^[A-Za-z0-9._/-]+$"
                   },
+                  "productCode": {
+                    "description": "Model or manufacturer code; unique when given",
+                    "nullable": true,
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60,
+                    "pattern": "^[A-Za-z0-9._/-]+$"
+                  },
                   "name": {
                     "type": "string",
                     "minLength": 1,
@@ -3862,10 +4242,9 @@
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   },
                   "unit": {
-                    "default": "nos",
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 20
+                    "default": "NOS",
+                    "description": "GST unit code (UQC): NOS, PCS, KGS, SET ...",
+                    "type": "string"
                   },
                   "sellingPrice": {
                     "anyOf": [
@@ -3931,6 +4310,31 @@
                   "isActive": {
                     "default": true,
                     "type": "boolean"
+                  },
+                  "customAttributes": {
+                    "description": "Values for the organisation's product attributes, keyed by attribute key",
+                    "type": "object",
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 500
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "string",
+                          "nullable": true,
+                          "enum": [
+                            null
+                          ]
+                        }
+                      ]
+                    }
                   }
                 }
               }
@@ -4463,6 +4867,701 @@
         ]
       }
     },
+    "/api/v1/product-attributes": {
+      "get": {
+        "operationId": "ProductAttributesController_list",
+        "parameters": [
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `product.read` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Custom product attributes defined by the organisation",
+        "tags": [
+          "Products"
+        ]
+      },
+      "post": {
+        "operationId": "ProductAttributesController_create",
+        "parameters": [
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,39}$"
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "text",
+                      "number",
+                      "select",
+                      "boolean"
+                    ]
+                  },
+                  "options": {
+                    "default": [],
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    }
+                  },
+                  "unit": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 30
+                  },
+                  "isRequired": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "sortOrder": {
+                    "default": 0,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000
+                  }
+                },
+                "required": [
+                  "key",
+                  "label",
+                  "type"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `product.manage` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Define a custom product attribute (text, number, select or yes/no)",
+        "tags": [
+          "Products"
+        ]
+      }
+    },
+    "/api/v1/product-attributes/{id}": {
+      "patch": {
+        "operationId": "ProductAttributesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "options": {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    }
+                  },
+                  "unit": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 30
+                  },
+                  "isRequired": {
+                    "type": "boolean"
+                  },
+                  "sortOrder": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `product.manage` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Rename an attribute or change its options (the key and type are fixed)",
+        "tags": [
+          "Products"
+        ]
+      },
+      "delete": {
+        "operationId": "ProductAttributesController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `product.manage` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete an attribute and its values on every product",
+        "tags": [
+          "Products"
+        ]
+      }
+    },
+    "/api/v1/products/{id}/files": {
+      "post": {
+        "description": "The file type is detected from its content; the first image is the main image.",
+        "operationId": "ProductFilesController_upload",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "image",
+                      "document"
+                    ],
+                    "description": "image (JPEG, PNG, WebP; max 5 MB) or document (PDF; max 15 MB)"
+                  },
+                  "title": {
+                    "description": "Shown instead of the file name, e.g. \"Brochure 2026\"",
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `product.manage` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Upload a product image (JPEG, PNG, WebP up to 5 MB) or PDF document (up to 15 MB)",
+        "tags": [
+          "Products"
+        ]
+      }
+    },
+    "/api/v1/products/{id}/files/{fileId}/content": {
+      "get": {
+        "operationId": "ProductFilesController_content",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "fileId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `product.read` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Download a product image or document",
+        "tags": [
+          "Products"
+        ]
+      }
+    },
+    "/api/v1/products/{id}/files/{fileId}": {
+      "patch": {
+        "operationId": "ProductFilesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "fileId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "sortOrder": {
+                    "description": "Images: 0 is the main image",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `product.manage` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Rename a file or move it (sortOrder 0 makes an image the main image)",
+        "tags": [
+          "Products"
+        ]
+      },
+      "delete": {
+        "operationId": "ProductFilesController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "fileId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `product.manage` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete a product image or document",
+        "tags": [
+          "Products"
+        ]
+      }
+    },
+    "/api/v1/reference/gst": {
+      "get": {
+        "operationId": "ReferenceController_gst",
+        "parameters": [
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Not a member of the organisation"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "GST state codes, unit codes (UQC) and GST rates used by the forms",
+        "tags": [
+          "Reference data"
+        ]
+      }
+    },
     "/api/v1/leads": {
       "get": {
         "description": "Own/team scopes return only leads assigned to you or your team; members who can assign also see unassigned leads.",
@@ -4849,6 +5948,220 @@
           }
         ],
         "summary": "Create a lead",
+        "tags": [
+          "Leads"
+        ]
+      }
+    },
+    "/api/v1/leads/export": {
+      "get": {
+        "description": "Same filters and scope as the list (paging ignored); up to 10,000 rows. The export is audited.",
+        "operationId": "LeadsController_export",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search number, name, company, mobile or e-mail",
+            "schema": {
+              "description": "Search number, name, company, mobile or e-mail",
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Comma-separated statuses",
+            "schema": {
+              "description": "Comma-separated statuses",
+              "type": "string"
+            }
+          },
+          {
+            "name": "priority",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assignedToId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "unassigned",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "qrCampaignId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "qrCodeId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "productId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "customerId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "createdFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          },
+          {
+            "name": "createdTo",
+            "required": false,
+            "in": "query",
+            "description": "Inclusive",
+            "schema": {
+              "description": "Inclusive",
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          },
+          {
+            "name": "followUpDueBefore",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "-createdAt",
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `lead.export` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Export leads as CSV",
         "tags": [
           "Leads"
         ]
@@ -6980,6 +8293,78 @@
                   "isActive": {
                     "default": true,
                     "type": "boolean"
+                  },
+                  "landingTitle": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 150
+                  },
+                  "landingDescription": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "thankYouMessage": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "brandColor": {
+                    "nullable": true,
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "askCompany": {
+                    "type": "boolean"
+                  },
+                  "askEmail": {
+                    "type": "boolean"
+                  },
+                  "requireEmail": {
+                    "type": "boolean"
+                  },
+                  "askCity": {
+                    "type": "boolean"
+                  },
+                  "askQuantity": {
+                    "type": "boolean"
+                  },
+                  "mainCode": {
+                    "description": "The campaign’s main QR code, created with the campaign",
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 150
+                      },
+                      "productId": {
+                        "description": "Makes this a product-specific QR code",
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "assignmentMode": {
+                        "default": "round_robin",
+                        "type": "string",
+                        "enum": [
+                          "manual",
+                          "fixed",
+                          "round_robin"
+                        ]
+                      },
+                      "fixedAssigneeId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "isActive": {
+                        "default": true,
+                        "type": "boolean"
+                      }
+                    }
                   }
                 },
                 "required": [
@@ -7151,6 +8536,41 @@
                     "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
                   },
                   "isActive": {
+                    "type": "boolean"
+                  },
+                  "landingTitle": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 150
+                  },
+                  "landingDescription": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "thankYouMessage": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "brandColor": {
+                    "nullable": true,
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "askCompany": {
+                    "type": "boolean"
+                  },
+                  "askEmail": {
+                    "type": "boolean"
+                  },
+                  "requireEmail": {
+                    "type": "boolean"
+                  },
+                  "askCity": {
+                    "type": "boolean"
+                  },
+                  "askQuantity": {
                     "type": "boolean"
                   }
                 }
@@ -7351,6 +8771,7 @@
                     "maxLength": 150
                   },
                   "productId": {
+                    "description": "Makes this a product-specific QR code",
                     "nullable": true,
                     "type": "string",
                     "format": "uuid",
@@ -7516,6 +8937,7 @@
                     "maxLength": 150
                   },
                   "productId": {
+                    "description": "Makes this a product-specific QR code",
                     "nullable": true,
                     "type": "string",
                     "format": "uuid",
@@ -7794,6 +9216,7 @@
     },
     "/api/v1/public/qr/{code}": {
       "get": {
+        "description": "Returns a signed formToken that must be sent back with the submission.",
         "operationId": "PublicQrController_form",
         "parameters": [
           {
@@ -7804,6 +9227,20 @@
               "type": "string",
               "pattern": "^[a-zA-Z0-9]{6,16}$"
             }
+          },
+          {
+            "name": "preview",
+            "required": false,
+            "in": "query",
+            "description": "Staff preview: the visit is not counted as a scan",
+            "schema": {
+              "description": "Staff preview: the visit is not counted as a scan",
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
           }
         ],
         "responses": {
@@ -7811,7 +9248,7 @@
             "description": ""
           }
         },
-        "summary": "Details for the public enquiry page (counts a scan)",
+        "summary": "Landing page content and form settings (counts a scan unless preview=true)",
         "tags": [
           "Public QR enquiry form"
         ]
@@ -7819,7 +9256,7 @@
     },
     "/api/v1/public/qr/{code}/submissions": {
       "post": {
-        "description": "Creates a lead with source \"qr\" and assigns it by the code's rule. A second submission with the same mobile number for the same code within 24 hours is linked to the existing lead instead of creating a duplicate. Limited to 5 submissions per minute per client.",
+        "description": "Creates a lead with source \"qr\" and assigns it by the code's rule. A second submission with the same mobile number for the same code within 24 hours is linked to the existing lead instead of creating a duplicate. Spam protection: signed form token with a minimum fill time, hidden honeypot field, 5 submissions per minute per client and 3 per hour per mobile number.",
         "operationId": "PublicQrController_submit",
         "parameters": [
           {
@@ -7841,8 +9278,9 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 120
+                    "minLength": 2,
+                    "maxLength": 120,
+                    "pattern": "^[\\p{L}\\p{M}][\\p{L}\\p{M} .'-]*$"
                   },
                   "mobile": {
                     "type": "string",
@@ -7887,6 +9325,11 @@
                     "description": "True only when the person ticked the opt-in box",
                     "type": "boolean"
                   },
+                  "formToken": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "Token from GET /public/qr/{code}; proves the form was loaded first"
+                  },
                   "website": {
                     "description": "Honeypot: must be left empty (hidden field)",
                     "type": "string",
@@ -7895,7 +9338,8 @@
                 },
                 "required": [
                   "name",
-                  "mobile"
+                  "mobile",
+                  "formToken"
                 ]
               }
             }
@@ -9674,6 +11118,209 @@
         ]
       }
     },
+    "/api/v1/proforma-invoices/preview": {
+      "post": {
+        "operationId": "ProformaController_preview",
+        "parameters": [
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "customerId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "placeOfSupplyState": {
+                    "description": "Defaults to the customer's shipping, then billing address state, then the customer state",
+                    "type": "string",
+                    "pattern": "^(0[1-9]|[12]\\d|3[0-8]|9[67])$"
+                  },
+                  "items": {
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "productId": {
+                          "description": "Catalogue product; description, HSN, unit, price and rates default from it",
+                          "nullable": true,
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "itemType": {
+                          "default": "product",
+                          "type": "string",
+                          "enum": [
+                            "product",
+                            "charge",
+                            "optional"
+                          ]
+                        },
+                        "description": {
+                          "nullable": true,
+                          "type": "string",
+                          "maxLength": 500
+                        },
+                        "hsnCode": {
+                          "nullable": true,
+                          "type": "string",
+                          "pattern": "^\\d{4}(\\d{2}){0,2}$"
+                        },
+                        "unit": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 20
+                        },
+                        "quantity": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "unitPrice": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "discountType": {
+                          "default": "percent",
+                          "type": "string",
+                          "enum": [
+                            "percent",
+                            "amount"
+                          ]
+                        },
+                        "discountValue": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "gstRate": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "cessRate": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "quantity"
+                      ]
+                    }
+                  },
+                  "overallDiscountType": {
+                    "default": "amount",
+                    "type": "string",
+                    "enum": [
+                      "percent",
+                      "amount"
+                    ]
+                  },
+                  "overallDiscountValue": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "customerId",
+                  "items"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `proforma.manage` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Calculate GST and totals without saving (for the document builder)",
+        "tags": [
+          "Proforma invoices"
+        ]
+      }
+    },
     "/api/v1/proforma-invoices/{id}": {
       "get": {
         "operationId": "ProformaController_get",
@@ -10608,6 +12255,209 @@
         ]
       }
     },
+    "/api/v1/tax-invoices/preview": {
+      "post": {
+        "operationId": "TaxInvoicesController_preview",
+        "parameters": [
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "customerId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "placeOfSupplyState": {
+                    "description": "Defaults to the customer's shipping, then billing address state, then the customer state",
+                    "type": "string",
+                    "pattern": "^(0[1-9]|[12]\\d|3[0-8]|9[67])$"
+                  },
+                  "items": {
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "productId": {
+                          "description": "Catalogue product; description, HSN, unit, price and rates default from it",
+                          "nullable": true,
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "itemType": {
+                          "default": "product",
+                          "type": "string",
+                          "enum": [
+                            "product",
+                            "charge",
+                            "optional"
+                          ]
+                        },
+                        "description": {
+                          "nullable": true,
+                          "type": "string",
+                          "maxLength": 500
+                        },
+                        "hsnCode": {
+                          "nullable": true,
+                          "type": "string",
+                          "pattern": "^\\d{4}(\\d{2}){0,2}$"
+                        },
+                        "unit": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 20
+                        },
+                        "quantity": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "unitPrice": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "discountType": {
+                          "default": "percent",
+                          "type": "string",
+                          "enum": [
+                            "percent",
+                            "amount"
+                          ]
+                        },
+                        "discountValue": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "gstRate": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "cessRate": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "quantity"
+                      ]
+                    }
+                  },
+                  "overallDiscountType": {
+                    "default": "amount",
+                    "type": "string",
+                    "enum": [
+                      "percent",
+                      "amount"
+                    ]
+                  },
+                  "overallDiscountValue": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "customerId",
+                  "items"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `invoice.manage` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Calculate GST and totals without saving (for the document builder)",
+        "tags": [
+          "GST tax invoices"
+        ]
+      }
+    },
     "/api/v1/tax-invoices/{id}": {
       "get": {
         "operationId": "TaxInvoicesController_get",
@@ -11524,6 +13374,1236 @@
         ]
       }
     },
+    "/api/v1/credit-notes": {
+      "get": {
+        "operationId": "CreditNotesController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Note number",
+            "schema": {
+              "description": "Note number",
+              "type": "string",
+              "maxLength": 40
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "taxInvoiceId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "customerId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "-createdAt",
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `invoice.read` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Search credit notes",
+        "tags": [
+          "Credit and debit notes"
+        ]
+      },
+      "post": {
+        "description": "Each line reduces the taxable value of one invoice line at its GST rate. Cannot exceed what was billed; must be dated by 30 November after the invoice financial year (section 34).",
+        "operationId": "CreditNotesController_create",
+        "parameters": [
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "taxInvoiceId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "noteDate": {
+                    "description": "Defaults to today; not before the invoice date or the previous note",
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "reasonText": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "items": {
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "invoiceItemId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "description": "The tax invoice line being adjusted"
+                        },
+                        "taxableValue": {
+                          "description": "Change in taxable value (before GST) for this line",
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "quantity": {
+                          "description": "Quantity returned or added, when goods move",
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "invoiceItemId",
+                        "taxableValue"
+                      ]
+                    }
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "goods_returned",
+                      "price_reduction",
+                      "discount_after_sale",
+                      "deficiency_in_service",
+                      "correction",
+                      "other"
+                    ]
+                  }
+                },
+                "required": [
+                  "taxInvoiceId",
+                  "items",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `invoice.issue` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Issue a credit note against a tax invoice (returns, price reductions, discounts after sale)",
+        "tags": [
+          "Credit and debit notes"
+        ]
+      }
+    },
+    "/api/v1/credit-notes/{id}": {
+      "get": {
+        "operationId": "CreditNotesController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `invoice.read` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a credit note",
+        "tags": [
+          "Credit and debit notes"
+        ]
+      }
+    },
+    "/api/v1/credit-notes/{id}/cancel": {
+      "post": {
+        "operationId": "CreditNotesController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `invoice.cancel` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel a credit note (the number stays used)",
+        "tags": [
+          "Credit and debit notes"
+        ]
+      }
+    },
+    "/api/v1/debit-notes": {
+      "get": {
+        "operationId": "DebitNotesController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Note number",
+            "schema": {
+              "description": "Note number",
+              "type": "string",
+              "maxLength": 40
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "taxInvoiceId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "customerId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "-createdAt",
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `invoice.read` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Search debit notes",
+        "tags": [
+          "Credit and debit notes"
+        ]
+      },
+      "post": {
+        "description": "Each line adds taxable value to one invoice line at its GST rate.",
+        "operationId": "DebitNotesController_create",
+        "parameters": [
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "taxInvoiceId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "noteDate": {
+                    "description": "Defaults to today; not before the invoice date or the previous note",
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "reasonText": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "items": {
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "invoiceItemId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "description": "The tax invoice line being adjusted"
+                        },
+                        "taxableValue": {
+                          "description": "Change in taxable value (before GST) for this line",
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "quantity": {
+                          "description": "Quantity returned or added, when goods move",
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "invoiceItemId",
+                        "taxableValue"
+                      ]
+                    }
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "price_increase",
+                      "additional_quantity",
+                      "correction",
+                      "other"
+                    ]
+                  }
+                },
+                "required": [
+                  "taxInvoiceId",
+                  "items",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `invoice.issue` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Issue a debit note against a tax invoice (price increase, additional quantity)",
+        "tags": [
+          "Credit and debit notes"
+        ]
+      }
+    },
+    "/api/v1/debit-notes/{id}": {
+      "get": {
+        "operationId": "DebitNotesController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `invoice.read` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a debit note",
+        "tags": [
+          "Credit and debit notes"
+        ]
+      }
+    },
+    "/api/v1/debit-notes/{id}/cancel": {
+      "post": {
+        "operationId": "DebitNotesController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `invoice.cancel` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel a debit note (the number stays used)",
+        "tags": [
+          "Credit and debit notes"
+        ]
+      }
+    },
+    "/api/v1/quotations/{id}/pdf": {
+      "get": {
+        "operationId": "DocumentPdfController_quotation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "download",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "0",
+                "1",
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `quotation.read` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Branded quotation PDF (logo, product specifications and images, terms)",
+        "tags": [
+          "Document PDFs"
+        ]
+      }
+    },
+    "/api/v1/proforma-invoices/{id}/pdf": {
+      "get": {
+        "operationId": "DocumentPdfController_proforma",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "download",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "0",
+                "1",
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `proforma.read` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Proforma invoice PDF (marked \"not a tax invoice\"; drafts are watermarked)",
+        "tags": [
+          "Document PDFs"
+        ]
+      }
+    },
+    "/api/v1/tax-invoices/{id}/pdf": {
+      "get": {
+        "description": "copy=original|duplicate|triplicate prints the copy marking of rule 48. Drafts are watermarked.",
+        "operationId": "DocumentPdfController_taxInvoice",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "download",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "0",
+                "1",
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "copy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "original",
+              "type": "string",
+              "enum": [
+                "original",
+                "duplicate",
+                "triplicate"
+              ]
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `invoice.read` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "GST tax invoice PDF with HSN tax summary",
+        "tags": [
+          "Document PDFs"
+        ]
+      }
+    },
+    "/api/v1/credit-notes/{id}/pdf": {
+      "get": {
+        "operationId": "DocumentPdfController_creditNote",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "download",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "0",
+                "1",
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `invoice.read` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Credit note PDF",
+        "tags": [
+          "Document PDFs"
+        ]
+      }
+    },
+    "/api/v1/debit-notes/{id}/pdf": {
+      "get": {
+        "operationId": "DocumentPdfController_debitNote",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "download",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "0",
+                "1",
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `invoice.read` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Debit note PDF",
+        "tags": [
+          "Document PDFs"
+        ]
+      }
+    },
     "/api/v1/whatsapp/account": {
       "get": {
         "operationId": "WhatsappController_account",
@@ -11775,6 +14855,7 @@
     },
     "/api/v1/whatsapp/templates": {
       "get": {
+        "description": "\"parameters\" lists the body placeholders in order; \"sendable\" is false for templates the CRM cannot fill.",
         "operationId": "WhatsappController_templates",
         "parameters": [
           {
@@ -11818,7 +14899,7 @@
             "bearer": []
           }
         ],
-        "summary": "Message templates and their Meta approval status",
+        "summary": "Message templates, their Meta approval status and the values they need",
         "tags": [
           "WhatsApp"
         ]
@@ -11875,8 +14956,60 @@
         ]
       }
     },
+    "/api/v1/whatsapp/inbox-summary": {
+      "get": {
+        "operationId": "WhatsappController_summary",
+        "parameters": [
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `whatsapp.read` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Unread, assigned-to-me, unassigned and queued counts for the inbox",
+        "tags": [
+          "WhatsApp"
+        ]
+      }
+    },
     "/api/v1/whatsapp/conversations": {
       "get": {
+        "description": "Scope own: conversations assigned to you or about your leads; team: also your team and unassigned ones.",
         "operationId": "WhatsappController_conversations",
         "parameters": [
           {
@@ -11931,6 +15064,30 @@
             }
           },
           {
+            "name": "assigned",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "me",
+                "unassigned"
+              ]
+            }
+          },
+          {
+            "name": "unread",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
             "name": "X-Organization-Id",
             "in": "header",
             "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
@@ -11972,6 +15129,217 @@
           }
         ],
         "summary": "Inbox: conversations with their last message and 24-hour window state",
+        "tags": [
+          "WhatsApp"
+        ]
+      }
+    },
+    "/api/v1/whatsapp/conversations/{id}": {
+      "get": {
+        "operationId": "WhatsappController_conversation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `whatsapp.read` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "One conversation with its consent state and what the caller may do",
+        "tags": [
+          "WhatsApp"
+        ]
+      },
+      "patch": {
+        "operationId": "WhatsappController_updateConversation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "assignedToId": {
+                    "nullable": true,
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "leadId": {
+                    "nullable": true,
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "customerId": {
+                    "nullable": true,
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `whatsapp.assign` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Assign a conversation or link it to a lead or customer",
+        "tags": [
+          "WhatsApp"
+        ]
+      }
+    },
+    "/api/v1/whatsapp/conversations/{id}/read": {
+      "post": {
+        "operationId": "WhatsappController_read",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `whatsapp.read` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark a conversation as read in the inbox",
         "tags": [
           "WhatsApp"
         ]
@@ -12032,15 +15400,232 @@
             "bearer": []
           }
         ],
-        "summary": "Messages of a conversation with delivery status",
+        "summary": "The latest 300 messages of a conversation with delivery status",
+        "tags": [
+          "WhatsApp"
+        ]
+      },
+      "post": {
+        "description": "Opted-out contacts are refused (422 CONTACT_OPTED_OUT). Free-form text needs an open 24-hour window (422 OUTSIDE_SERVICE_WINDOW); otherwise use an approved template, which outside the window also needs a recorded opt-in (422 OPT_IN_REQUIRED). Permanent Meta errors return 502 and are recorded as failed; temporary ones (rate limits, outages) return 202 with status \"queued\" and are retried automatically.",
+        "operationId": "WhatsappController_reply",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "text",
+                      "template"
+                    ]
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  "template": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 512
+                      },
+                      "language": {
+                        "type": "string",
+                        "minLength": 2,
+                        "maxLength": 15
+                      },
+                      "bodyParameters": {
+                        "default": [],
+                        "description": "Values for the body placeholders, in order ({{1}}, {{2}} ... or the named ones)",
+                        "maxItems": 20,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 1000
+                        }
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "language"
+                    ]
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `whatsapp.send` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reply in a conversation (text inside the 24-hour window, otherwise a template)",
         "tags": [
           "WhatsApp"
         ]
       }
     },
     "/api/v1/whatsapp/messages": {
+      "get": {
+        "operationId": "WhatsappController_log",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "direction",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "inbound",
+                "outbound"
+              ]
+            }
+          },
+          {
+            "name": "conversationId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `whatsapp.read` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Message log: every message in scope with status, attempts and errors",
+        "tags": [
+          "WhatsApp"
+        ]
+      },
       "post": {
-        "description": "Opted-out contacts are refused (422 CONTACT_OPTED_OUT). Free-form text needs an open 24-hour window (422 OUTSIDE_SERVICE_WINDOW); otherwise use an approved template. Meta errors return 502 and are recorded.",
+        "description": "Opted-out contacts are refused (422 CONTACT_OPTED_OUT). Free-form text needs an open 24-hour window (422 OUTSIDE_SERVICE_WINDOW); otherwise use an approved template, which outside the window also needs a recorded opt-in (422 OPT_IN_REQUIRED). Permanent Meta errors return 502 and are recorded as failed; temporary ones (rate limits, outages) return 202 with status \"queued\" and are retried automatically.",
         "operationId": "WhatsappController_send",
         "parameters": [
           {
@@ -12106,6 +15691,7 @@
                       },
                       "bodyParameters": {
                         "default": [],
+                        "description": "Values for the body placeholders, in order ({{1}}, {{2}} ... or the named ones)",
                         "maxItems": 20,
                         "type": "array",
                         "items": {
@@ -12160,6 +15746,251 @@
           }
         ],
         "summary": "Send a WhatsApp message to a lead, customer or number",
+        "tags": [
+          "WhatsApp"
+        ]
+      }
+    },
+    "/api/v1/whatsapp/messages/{id}/retry": {
+      "post": {
+        "operationId": "WhatsappController_retry",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `whatsapp.send` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Send a failed message again (rules are checked again)",
+        "tags": [
+          "WhatsApp"
+        ]
+      }
+    },
+    "/api/v1/whatsapp/messages/{id}/media": {
+      "get": {
+        "operationId": "WhatsappController_media",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `whatsapp.read` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Download a photo, document or voice note the customer sent",
+        "tags": [
+          "WhatsApp"
+        ]
+      }
+    },
+    "/api/v1/whatsapp/documents": {
+      "post": {
+        "description": "Goes to the customer of the document unless \"phone\" is given. Inside the 24-hour window it is sent as a document; outside it, give an approved template with a DOCUMENT header. Sending a draft quotation marks it sent. Opted-out contacts are refused (422 CONTACT_OPTED_OUT). Free-form text needs an open 24-hour window (422 OUTSIDE_SERVICE_WINDOW); otherwise use an approved template, which outside the window also needs a recorded opt-in (422 OPT_IN_REQUIRED). Permanent Meta errors return 502 and are recorded as failed; temporary ones (rate limits, outages) return 202 with status \"queued\" and are retried automatically.",
+        "operationId": "WhatsappController_sendDocument",
+        "parameters": [
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "documentType": {
+                    "type": "string",
+                    "enum": [
+                      "quotation",
+                      "proforma_invoice",
+                      "tax_invoice",
+                      "credit_note",
+                      "debit_note"
+                    ]
+                  },
+                  "documentId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "phone": {
+                    "description": "Defaults to the customer's WhatsApp, then mobile number",
+                    "type": "string",
+                    "maxLength": 20
+                  },
+                  "caption": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "template": {
+                    "description": "Needed outside the 24-hour window: an approved template whose header is a DOCUMENT",
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 512
+                      },
+                      "language": {
+                        "type": "string",
+                        "minLength": 2,
+                        "maxLength": 15
+                      },
+                      "bodyParameters": {
+                        "default": [],
+                        "description": "Values for the body placeholders, in order ({{1}}, {{2}} ... or the named ones)",
+                        "maxItems": 20,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 1000
+                        }
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "language"
+                    ]
+                  }
+                },
+                "required": [
+                  "documentType",
+                  "documentId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `whatsapp.send` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Send a quotation, proforma, tax invoice or credit/debit note PDF on WhatsApp",
         "tags": [
           "WhatsApp"
         ]
@@ -12261,7 +16092,9 @@
                 "customer",
                 "quotation",
                 "proforma_invoice",
-                "tax_invoice"
+                "tax_invoice",
+                "credit_note",
+                "debit_note"
               ]
             }
           },
@@ -12316,7 +16149,7 @@
             "bearer": []
           }
         ],
-        "summary": "Sent e-mail log",
+        "summary": "E-mail log with delivery status (sent, delivered, delayed, bounced, complained, failed)",
         "tags": [
           "E-mail"
         ]
@@ -12371,9 +16204,11 @@
                   "text": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 20000
+                    "maxLength": 20000,
+                    "description": "Sent in the branded layout (and as the plain-text version)"
                   },
                   "html": {
+                    "description": "Your own HTML instead of the branded layout",
                     "type": "string",
                     "maxLength": 100000
                   },
@@ -12384,7 +16219,9 @@
                       "customer",
                       "quotation",
                       "proforma_invoice",
-                      "tax_invoice"
+                      "tax_invoice",
+                      "credit_note",
+                      "debit_note"
                     ]
                   },
                   "entityId": {
@@ -12433,7 +16270,59 @@
             "bearer": []
           }
         ],
-        "summary": "Send an e-mail through Amazon SES",
+        "summary": "Send an e-mail through Amazon SES (branded layout unless \"html\" is given)",
+        "tags": [
+          "E-mail"
+        ]
+      }
+    },
+    "/api/v1/emails/status": {
+      "get": {
+        "description": "Read-only calls to SES (GetAccount, GetEmailIdentity). Reports problems instead of failing.",
+        "operationId": "EmailController_status",
+        "parameters": [
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `settings.read` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Amazon SES set-up: sender, domain verification (DKIM), sandbox, quota and delivery events",
         "tags": [
           "E-mail"
         ]
@@ -12494,7 +16383,7 @@
             "bearer": []
           }
         ],
-        "summary": "One e-mail log entry",
+        "summary": "One e-mail with its delivery events",
         "tags": [
           "E-mail"
         ]
@@ -12526,7 +16415,9 @@
                     "enum": [
                       "quotation",
                       "proforma_invoice",
-                      "tax_invoice"
+                      "tax_invoice",
+                      "credit_note",
+                      "debit_note"
                     ]
                   },
                   "documentId": {
@@ -12557,7 +16448,7 @@
                     }
                   },
                   "message": {
-                    "description": "Personal note added above the document summary",
+                    "description": "Personal note shown above the document summary",
                     "nullable": true,
                     "type": "string",
                     "maxLength": 5000
@@ -12602,9 +16493,298 @@
             "bearer": []
           }
         ],
-        "summary": "E-mail a quotation, proforma or tax invoice summary to the customer",
+        "summary": "E-mail a quotation, proforma, tax invoice or credit/debit note with its PDF attached",
         "tags": [
           "E-mail"
+        ]
+      }
+    },
+    "/api/v1/tax-invoices/{id}/reminders": {
+      "get": {
+        "operationId": "PaymentRemindersController_list",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `invoice.read` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Payment reminders sent for an invoice, with their delivery status",
+        "tags": [
+          "GST tax invoices"
+        ]
+      },
+      "post": {
+        "description": "Needs email.send or whatsapp.send as well. 422 NOTHING_DUE when the invoice is paid. E-mail: 503 when SES is not configured, 502 when SES rejects. WhatsApp: same rules as other messages; 202 when queued for retry.",
+        "operationId": "PaymentRemindersController_send",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "channel": {
+                        "type": "string",
+                        "enum": [
+                          "email"
+                        ]
+                      },
+                      "to": {
+                        "description": "Defaults to the customer's e-mail",
+                        "minItems": 1,
+                        "maxItems": 20,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 254,
+                          "format": "email",
+                          "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                        }
+                      },
+                      "cc": {
+                        "maxItems": 20,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 254,
+                          "format": "email",
+                          "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                        }
+                      },
+                      "message": {
+                        "description": "Personal note shown above the reminder",
+                        "nullable": true,
+                        "type": "string",
+                        "maxLength": 2000
+                      }
+                    },
+                    "required": [
+                      "channel"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "channel": {
+                        "type": "string",
+                        "enum": [
+                          "whatsapp"
+                        ]
+                      },
+                      "phone": {
+                        "description": "Defaults to the customer's WhatsApp, then mobile number",
+                        "type": "string",
+                        "maxLength": 20
+                      },
+                      "message": {
+                        "description": "Caption sent with the invoice PDF inside the 24-hour window",
+                        "nullable": true,
+                        "type": "string",
+                        "maxLength": 1000
+                      },
+                      "template": {
+                        "description": "Needed outside the 24-hour window: an approved template (with or without a document header)",
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 512
+                          },
+                          "language": {
+                            "type": "string",
+                            "minLength": 2,
+                            "maxLength": 15
+                          },
+                          "bodyParameters": {
+                            "default": [],
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 1000
+                            }
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "language"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "channel"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `invoice.read` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Send a payment reminder by e-mail or WhatsApp",
+        "tags": [
+          "GST tax invoices"
+        ]
+      }
+    },
+    "/api/v1/tax-invoices/{id}/reminders/suggestion": {
+      "get": {
+        "operationId": "PaymentRemindersController_suggestion",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "description": "Organisation to act in. Optional when the user belongs to exactly one organisation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed (`VALIDATION_FAILED`)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "description": "Requires the `invoice.read` permission"
+          },
+          "404": {
+            "description": "Not found, or belongs to another organisation (`NOT_FOUND`)"
+          },
+          "409": {
+            "description": "Conflict with the current state, e.g. `DUPLICATE`, `INVALID_STATUS`"
+          },
+          "422": {
+            "description": "Business rule not met; `error` names the rule"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "2XX": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suggested WhatsApp caption and template values (customer, number, balance, due date)",
+        "tags": [
+          "GST tax invoices"
         ]
       }
     },
@@ -12719,6 +16899,12 @@
                       "opted_in",
                       "opted_out"
                     ]
+                  },
+                  "note": {
+                    "description": "How and when the contact gave it, e.g. \"Agreed on a phone call on 28 Nov\"",
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 300
                   },
                   "leadId": {
                     "type": "string",

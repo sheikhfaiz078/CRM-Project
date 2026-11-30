@@ -51,7 +51,11 @@ async function CampaignDetail({ params }: { params: PageProps<'/qr-campaigns/[id
   const state = campaignState(campaign);
   const stats = [
     { label: 'Scans', value: campaign.stats.scans, hint: 'Landing page visits' },
-    { label: 'Enquiries', value: campaign.stats.enquiries, hint: `${campaign.stats.submissions} form submissions in total` },
+    {
+      label: 'Enquiries',
+      value: campaign.stats.enquiries,
+      hint: `${campaign.stats.submissions} form submissions in total`,
+    },
     { label: 'Leads', value: campaign.stats.leads, hint: 'Created from this campaign' },
     { label: 'Won', value: campaign.stats.won, hint: 'Leads closed as won' },
     {
@@ -88,7 +92,11 @@ async function CampaignDetail({ params }: { params: PageProps<'/qr-campaigns/[id
                   {campaign.isActive ? 'Pause campaign' : 'Resume campaign'}
                 </Button>
               </form>
-              <AddQrCodeDialog action={addQrCode.bind(null, campaign.id)} executives={options.executives} products={options.products} />
+              <AddQrCodeDialog
+                action={addQrCode.bind(null, campaign.id)}
+                executives={options.executives}
+                products={options.products}
+              />
             </>
           ) : null
         }
@@ -181,7 +189,9 @@ async function CampaignDetail({ params }: { params: PageProps<'/qr-campaigns/[id
             <h2 id="settings-heading" className="text-lg font-semibold">
               Campaign and landing page
             </h2>
-            <p className="text-sm text-muted-foreground">Changes apply to every QR code of this campaign immediately.</p>
+            <p className="text-sm text-muted-foreground">
+              Changes apply to every QR code of this campaign immediately.
+            </p>
           </div>
           <CampaignForm
             action={updateCampaign.bind(null, campaign.id)}
@@ -196,7 +206,9 @@ async function CampaignDetail({ params }: { params: PageProps<'/qr-campaigns/[id
             <CardTitle>Landing page</CardTitle>
             <CardDescription>{campaign.landingTitle ?? campaign.name}</CardDescription>
           </CardHeader>
-          {campaign.landingDescription ? <CardContent className="text-sm">{campaign.landingDescription}</CardContent> : null}
+          {campaign.landingDescription ? (
+            <CardContent className="text-sm">{campaign.landingDescription}</CardContent>
+          ) : null}
         </Card>
       )}
     </div>

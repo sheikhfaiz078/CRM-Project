@@ -12,7 +12,7 @@ import { Ctx, RequirePermission } from '../access/access.decorators';
 import { AuditService } from '../core/audit.service';
 import { Notifier } from '../core/notifier.service';
 import { financialYear, formatDocumentNumber, NumberingService } from '../core/numbering';
-import { paymentStatusFor } from './tax-invoices';
+import { netReceivable, paymentStatusFor } from './tax-invoices';
 
 const METHODS = ['bank_transfer', 'upi', 'cheque', 'cash', 'card', 'other'] as const;
 
@@ -121,7 +121,8 @@ export class PaymentsService {
             `Payments can only be recorded against issued invoices (this one is ${invoice.status})`,
           );
         }
-        const due = invoice.grandTotal.minus(invoice.amountPaid);
+        // Credit notes reduce and debit notes increase what is owed.
+        const due = netReceivable(invoice).minus(invoice.amountPaid);
         if (amount.gt(due)) {
           throw unprocessable('OVERPAYMENT', `The amount exceeds the balance due of ${due.toFixed(2)}`, {
             balanceDue: due.toFixed(2),
@@ -137,7 +138,7 @@ export class PaymentsService {
         const amountPaid = invoice.amountPaid.plus(amount);
         await tx.taxInvoice.update({
           where: { id: invoice.id },
-          data: { amountPaid, paymentStatus: paymentStatusFor(amountPaid, invoice.grandTotal) },
+          data: { amountPaid, paymentStatus: paymentStatusFor(amountPaid, netReceivable(invoice)) },
         });
       } else if (body.proformaInvoiceId) {
         await tx.$queryRaw`SELECT id FROM proforma_invoices WHERE id = ${body.proformaInvoiceId}::uuid FOR UPDATE`;
@@ -227,7 +228,7 @@ export class PaymentsService {
         const amountPaid = invoice.amountPaid.minus(before.amount);
         await tx.taxInvoice.update({
           where: { id: invoice.id },
-          data: { amountPaid, paymentStatus: paymentStatusFor(amountPaid, invoice.grandTotal) },
+          data: { amountPaid, paymentStatus: paymentStatusFor(amountPaid, netReceivable(invoice)) },
         });
       }
       const after = await tx.payment.update({

@@ -6,21 +6,41 @@ import request from 'supertest';
 import type { App } from 'supertest/types';
 import { AppModule } from '../../src/app.module';
 import { ENV, type Env } from '../../src/config/env';
-import { IdentityAdmin, type IdentityInvitation } from '../../src/modules/auth/cognito.service';
+import {
+  IdentityAdmin,
+  type IdentityInvitation,
+  type PasswordReset,
+} from '../../src/modules/auth/cognito.service';
 import { APP_CREATE_OPTIONS, setupApp } from '../../src/setup-app';
 
 export const TEST_POOL_ID = 'ap-southeast-2_TestPool';
 export const TEST_CLIENT_ID = 'test-client-id';
 export const TEST_ISSUER = `https://cognito-idp.ap-southeast-2.amazonaws.com/${TEST_POOL_ID}`;
 
-/** Records invitations instead of calling Amazon Cognito. */
+/** Records invitations and password resets instead of calling Amazon Cognito. */
 export class FakeIdentityAdmin extends IdentityAdmin {
   readonly invited: { email: string; name: string }[] = [];
+  /** Mobile numbers passed with invitations, by e-mail. */
+  readonly phones = new Map<string, string | null | undefined>();
+  readonly resent: string[] = [];
+  readonly resets: string[] = [];
   result: IdentityInvitation = 'sent';
+  resetResult: PasswordReset = 'sent';
 
-  async inviteUser(email: string, name: string): Promise<IdentityInvitation> {
+  async inviteUser(email: string, name: string, phone?: string | null): Promise<IdentityInvitation> {
     this.invited.push({ email, name });
+    this.phones.set(email, phone);
     return this.result;
+  }
+
+  async resendInvitation(email: string): Promise<IdentityInvitation> {
+    this.resent.push(email);
+    return this.result;
+  }
+
+  async resetPassword(username: string): Promise<PasswordReset> {
+    this.resets.push(username);
+    return this.resetResult;
   }
 }
 

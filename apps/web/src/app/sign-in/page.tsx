@@ -4,8 +4,10 @@ import { Suspense } from 'react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { BrandLogo } from '@/components/brand-logo';
 import { Skeleton } from '@/components/ui/skeleton';
 import { getAuthConfig, safeNext } from '@/lib/auth-config';
+import { BRAND } from '@/lib/brand';
 
 export const metadata: Metadata = { title: 'Sign in' };
 
@@ -17,22 +19,35 @@ const REASONS: Record<string, { title: string; text: string; tone: 'info' | 'err
     text: 'Your sign-in worked, but no one has invited this e-mail address to the CRM yet. Ask your administrator for an invitation.',
     tone: 'error',
   },
-  ACCOUNT_DISABLED: { title: 'Account disabled', text: 'Your CRM account has been disabled. Contact your administrator.', tone: 'error' },
-  NOT_A_MEMBER: { title: 'No access', text: 'You are not an active member of this organisation.', tone: 'error' },
-  EMAIL_NOT_VERIFIED: { title: 'E-mail not verified', text: 'Verify your e-mail address, then sign in again.', tone: 'error' },
+  ACCOUNT_DISABLED: {
+    title: 'Account disabled',
+    text: 'Your CRM account has been disabled. Contact your administrator.',
+    tone: 'error',
+  },
+  NOT_A_MEMBER: {
+    title: 'No access',
+    text: 'You are not an active member of this organisation.',
+    tone: 'error',
+  },
+  EMAIL_NOT_VERIFIED: {
+    title: 'E-mail not verified',
+    text: 'Verify your e-mail address, then sign in again.',
+    tone: 'error',
+  },
   failed: { title: 'Sign-in did not complete', text: 'Please try again.', tone: 'error' },
 };
 
 export default function SignInPage({ searchParams }: PageProps<'/sign-in'>) {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-muted/40 p-4">
+    <main className="flex min-h-screen items-center justify-center bg-background p-4">
       <Card className="w-full max-w-md">
-        <CardHeader>
-          <div className="mb-2 flex size-10 items-center justify-center rounded-lg bg-primary text-lg font-semibold text-primary-foreground">
-            C
-          </div>
-          <CardTitle className="text-xl">Sign in to CRM Platform</CardTitle>
-          <CardDescription>Leads, WhatsApp and GST billing for your team.</CardDescription>
+        <CardHeader className="gap-3">
+          <BrandLogo on="theme" priority className="h-14" />
+          <p className="brand-kicker">{BRAND.subtitle}</p>
+          <CardTitle className="title-display text-2xl">Sign in to {BRAND.shortName} CRM</CardTitle>
+          <CardDescription>
+            Leads, customers, quotations, GST invoices and WhatsApp for your team.
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <Suspense fallback={<Skeleton className="h-9 w-full" />}>
@@ -66,8 +81,11 @@ async function SignInContent({ searchParams }: { searchParams: PageProps<'/sign-
         <TriangleAlert />
         <AlertTitle>Sign-in is not set up for this environment</AlertTitle>
         <AlertDescription>
-          The CRM signs people in with Amazon Cognito. An administrator must create the Cognito user pool and add its
-          settings to the API before anyone can sign in.
+          The CRM signs people in with Amazon Cognito, and this server has no sign-in settings.
+          {config.missing?.length
+            ? ` Missing in the API settings (.env): ${config.missing.join(', ')}.`
+            : ''}{' '}
+          If you are on a test copy of the CRM, open the main address instead.
         </AlertDescription>
       </Alert>
     );

@@ -55,7 +55,7 @@ async function Landing({
   try {
     form = await publicApi<PublicForm>(`/public/qr/${code}`, {
       query: { preview: preview ? 'true' : undefined },
-      forwardedFor: h.get('x-forwarded-for')?.split(',')[0]?.trim() || undefined,
+      forwardedFor: h.get('x-forwarded-for') ?? undefined,
       userAgent: h.get('user-agent') ?? undefined,
     });
   } catch (error) {
@@ -67,10 +67,16 @@ async function Landing({
   return (
     <div className="mx-auto flex max-w-md flex-col gap-5 px-4 pt-6 pb-10">
       <header className="flex flex-col gap-3">
-        <div className="h-1.5 w-16 rounded-full bg-[var(--accent-bg,var(--color-primary))]" style={style} aria-hidden />
+        <div
+          className="h-1.5 w-16 rounded-full bg-[var(--accent-bg,var(--color-primary))]"
+          style={style}
+          aria-hidden
+        />
         <p className="text-sm font-medium text-muted-foreground">{form.organizationName}</p>
         <h1 className="text-2xl leading-tight font-semibold tracking-tight">{form.landing.title}</h1>
-        {form.landing.description ? <p className="text-base text-muted-foreground">{form.landing.description}</p> : null}
+        {form.landing.description ? (
+          <p className="text-base text-muted-foreground">{form.landing.description}</p>
+        ) : null}
       </header>
 
       {form.product ? (
@@ -78,7 +84,9 @@ async function Landing({
           <h2 id="product-heading" className="font-semibold">
             {form.product.name}
           </h2>
-          {form.product.description ? <p className="mt-1 text-sm text-muted-foreground">{form.product.description}</p> : null}
+          {form.product.description ? (
+            <p className="mt-1 text-sm text-muted-foreground">{form.product.description}</p>
+          ) : null}
           {form.product.specifications.length > 0 ? (
             <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
               {form.product.specifications.map((spec) => (
@@ -102,7 +110,13 @@ async function Landing({
           formToken={form.formToken}
           unit={form.product?.unit}
           organizationName={form.organizationName}
-          accentStyle={style ?? ({ '--accent-bg': 'var(--color-primary)', '--accent-fg': 'var(--color-primary-foreground)' } as CSSProperties)}
+          accentStyle={
+            style ??
+            ({
+              '--accent-bg': 'var(--color-primary)',
+              '--accent-fg': 'var(--color-primary-foreground)',
+            } as CSSProperties)
+          }
           preview={preview}
         />
       </section>

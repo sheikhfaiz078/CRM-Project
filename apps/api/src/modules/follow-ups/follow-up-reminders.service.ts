@@ -1,4 +1,10 @@
-import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  type OnApplicationBootstrap,
+  type OnApplicationShutdown,
+} from '@nestjs/common';
 import { ENV, type Env } from '../../config/env';
 import { SystemDb } from '../../prisma/tenant-db.service';
 
@@ -33,7 +39,9 @@ export class FollowUpReminderService implements OnApplicationBootstrap, OnApplic
   onApplicationBootstrap(): void {
     if (this.env.REMINDERS_ENABLED && this.env.NODE_ENV !== 'test') {
       this.timer = setInterval(() => {
-        this.runDue().catch((error: unknown) => this.logger.error({ err: error }, 'Follow-up reminder run failed'));
+        this.runDue().catch((error: unknown) =>
+          this.logger.error({ err: error }, 'Follow-up reminder run failed'),
+        );
       }, INTERVAL_MS);
       this.timer.unref();
     }
@@ -65,8 +73,14 @@ export class FollowUpReminderService implements OnApplicationBootstrap, OnApplic
     const leadIds = rows.map((row) => row.lead_id).filter((id): id is string => Boolean(id));
     const orgIds = [...new Set(rows.map((row) => row.organization_id))];
     const [leads, orgs] = await Promise.all([
-      this.system.client.lead.findMany({ where: { id: { in: leadIds } }, select: { id: true, leadNumber: true, contactName: true } }),
-      this.system.client.organization.findMany({ where: { id: { in: orgIds } }, select: { id: true, timezone: true } }),
+      this.system.client.lead.findMany({
+        where: { id: { in: leadIds } },
+        select: { id: true, leadNumber: true, contactName: true },
+      }),
+      this.system.client.organization.findMany({
+        where: { id: { in: orgIds } },
+        select: { id: true, timezone: true },
+      }),
     ]);
     const leadById = new Map(leads.map((lead) => [lead.id, lead]));
     const zoneByOrg = new Map(orgs.map((org) => [org.id, org.timezone]));

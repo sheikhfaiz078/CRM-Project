@@ -41,6 +41,14 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  /* Avon Fitness brand tokens (see :root). */
+  --color-brand: var(--brand-primary);
+  --color-brand-hover: var(--brand-primary-hover);
+  --color-brand-soft: var(--brand-primary-soft);
+  --color-brand-text: var(--brand-text);
+  --color-brand-ink: var(--brand-black);
+  --color-canvas-muted: var(--text-secondary-canvas);
+  --color-sidebar-muted: var(--sidebar-muted);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -50,78 +58,110 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* CRM platform theme: clean white cards on a light grey canvas, professional blue primary. */
+/*
+ * Avon Fitness Maharashtra theme. The brand values come from avonfitnessmaharashtra.in:
+ * Avon red, near-black, white and light grey, Roboto (headings Black italic uppercase).
+ * Change the brand here only; components use the semantic tokens below.
+ */
 :root {
-  --background: oklch(0.982 0.003 247.858);
-  --foreground: oklch(0.208 0.042 265.755);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.208 0.042 265.755);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.208 0.042 265.755);
-  --primary: oklch(0.546 0.245 262.881);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.968 0.007 247.896);
-  --secondary-foreground: oklch(0.279 0.041 260.031);
-  --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.554 0.046 257.417);
-  --accent: oklch(0.97 0.014 254.604);
-  --accent-foreground: oklch(0.424 0.199 265.638);
-  --destructive: oklch(0.577 0.245 27.325);
+  /* Brand */
+  --brand-primary: #ed1c24; /* Avon red: accents, active states, icons, charts, highlights */
+  --brand-primary-strong: #e11b22; /* filled buttons: white text meets WCAG AA (4.8:1) */
+  --brand-primary-hover: #d71920;
+  --brand-primary-soft: #fdecec; /* tint behind red icons and selected rows */
+  --brand-text: #d71920; /* red text at body size (5.2:1 on white) */
+  --brand-black: #111111;
+  --brand-white: #ffffff;
+  --surface-background: #f4f4f5;
+  --surface-card: #ffffff;
+  --border-default: #e5e7eb;
+  --text-primary: #111111;
+  --text-secondary: #6b7280; /* on white surfaces */
+  --text-secondary-canvas: #5d6472; /* on the grey page background (5.4:1) */
+
+  /* Semantic tokens used by the components */
+  --background: var(--surface-background);
+  --foreground: var(--text-primary);
+  --card: var(--surface-card);
+  --card-foreground: var(--text-primary);
+  --popover: var(--surface-card);
+  --popover-foreground: var(--text-primary);
+  --primary: var(--brand-primary-strong);
+  --primary-foreground: var(--brand-white);
+  --secondary: #f4f4f5;
+  --secondary-foreground: var(--text-primary);
+  --muted: #f4f4f5;
+  --muted-foreground: var(--text-secondary);
+  --accent: #f4f4f5;
+  --accent-foreground: var(--text-primary);
+  --destructive: #b42318; /* deeper than the brand red, so delete never looks like the main action */
   --success: oklch(0.596 0.145 163.225);
   --warning: oklch(0.769 0.188 70.08);
-  --border: oklch(0.929 0.013 255.508);
-  --input: oklch(0.929 0.013 255.508);
-  --ring: oklch(0.623 0.214 259.815);
-  --chart-1: oklch(0.546 0.245 262.881);
-  --chart-2: oklch(0.596 0.145 163.225);
+  --border: var(--border-default);
+  --input: var(--border-default);
+  --ring: var(--brand-primary);
+  /* Charts: Avon red, then the brand's deep red (validated for colour-vision deficiency). */
+  --chart-1: #ed1c24;
+  --chart-2: #a51315;
   --chart-3: oklch(0.769 0.188 70.08);
   --chart-4: oklch(0.585 0.233 277.117);
   --chart-5: oklch(0.645 0.246 16.439);
-  --radius: 0.75rem;
-  --sidebar: oklch(1 0 0);
-  --sidebar-foreground: oklch(0.279 0.041 260.031);
-  --sidebar-primary: oklch(0.546 0.245 262.881);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0.014 254.604);
-  --sidebar-accent-foreground: oklch(0.424 0.199 265.638);
-  --sidebar-border: oklch(0.929 0.013 255.508);
-  --sidebar-ring: oklch(0.623 0.214 259.815);
+  --radius: 0.625rem;
+
+  /* Sidebar: black panel with a red active indicator */
+  --sidebar: var(--brand-black);
+  --sidebar-foreground: #d4d4d8;
+  --sidebar-muted: #8e8e98;
+  --sidebar-primary: var(--brand-primary);
+  --sidebar-primary-foreground: var(--brand-white);
+  --sidebar-accent: #1f1f22;
+  --sidebar-accent-foreground: var(--brand-white);
+  --sidebar-border: #26262a;
+  --sidebar-ring: var(--brand-primary);
 }
 
 .dark {
-  --background: oklch(0.162 0.02 264.4);
-  --foreground: oklch(0.968 0.007 247.896);
-  --card: oklch(0.208 0.03 264.6);
-  --card-foreground: oklch(0.968 0.007 247.896);
-  --popover: oklch(0.208 0.03 264.6);
-  --popover-foreground: oklch(0.968 0.007 247.896);
-  --primary: oklch(0.623 0.214 259.815);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.279 0.041 260.031);
-  --secondary-foreground: oklch(0.968 0.007 247.896);
-  --muted: oklch(0.279 0.041 260.031);
-  --muted-foreground: oklch(0.704 0.04 256.788);
-  --accent: oklch(0.282 0.091 267.935);
-  --accent-foreground: oklch(0.882 0.059 254.128);
-  --destructive: oklch(0.704 0.191 22.216);
+  --brand-primary-soft: rgb(237 28 36 / 16%);
+  --brand-text: #f87177;
+  --surface-background: #0c0c0e;
+  --surface-card: #18181b;
+  --border-default: rgb(255 255 255 / 10%);
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-secondary-canvas: #a1a1aa;
+
+  --secondary: #27272a;
+  --muted: #27272a;
+  --accent: #27272a;
+  --destructive: #f87171;
   --success: oklch(0.696 0.17 162.48);
   --warning: oklch(0.828 0.189 84.429);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.623 0.214 259.815);
-  --chart-1: oklch(0.623 0.214 259.815);
-  --chart-2: oklch(0.696 0.17 162.48);
+  --input: rgb(255 255 255 / 15%);
+  --chart-1: #dd6d79;
+  --chart-2: #bb0a10;
   --chart-3: oklch(0.828 0.189 84.429);
   --chart-4: oklch(0.673 0.182 276.935);
   --chart-5: oklch(0.712 0.194 13.428);
-  --sidebar: oklch(0.185 0.026 264.5);
-  --sidebar-foreground: oklch(0.929 0.013 255.508);
-  --sidebar-primary: oklch(0.623 0.214 259.815);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.282 0.091 267.935);
-  --sidebar-accent-foreground: oklch(0.882 0.059 254.128);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.623 0.214 259.815);
+
+  --sidebar: #0c0c0e;
+  --sidebar-border: #222225;
+}
+
+/* Page titles in the Avon style: Roboto Black, italic, upper case. */
+@utility title-display {
+  font-weight: 900;
+  font-style: italic;
+  text-transform: uppercase;
+  letter-spacing: -0.01em;
+}
+
+/* Small red label above a title, as on the Avon website. */
+@utility brand-kicker {
+  font-size: var(--text-xs);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  color: var(--brand-text);
 }
 
 @layer base {

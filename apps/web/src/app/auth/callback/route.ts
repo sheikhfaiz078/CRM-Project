@@ -2,12 +2,15 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { ApiError, authApi } from '@/lib/api';
 import { safeNext } from '@/lib/auth-config';
 import { PKCE_COOKIE, writeTokens, type TokenSet } from '@/lib/session';
+import { publicOrigin } from '@/lib/env';
 
 /** Cognito redirects here with ?code&state. The code is exchanged by the API (which links the account). */
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const fail = (reason: string) => {
-    const response = NextResponse.redirect(new URL(`/sign-in?reason=${reason}`, request.url));
+    const response = NextResponse.redirect(
+      new URL(`/sign-in?reason=${reason}`, publicOrigin(request.nextUrl.origin)),
+    );
     response.cookies.delete(PKCE_COOKIE);
     return response;
   };
@@ -27,9 +30,11 @@ export async function GET(request: NextRequest) {
     const tokens = await authApi<TokenSet>('/auth/token', {
       code,
       codeVerifier: pkce.verifier,
-      redirectUri: new URL('/auth/callback', request.nextUrl.origin).toString(),
+      redirectUri: new URL('/auth/callback', publicOrigin(request.nextUrl.origin)).toString(),
     });
-    const response = NextResponse.redirect(new URL(safeNext(pkce.next), request.url));
+    const response = NextResponse.redirect(
+      new URL(safeNext(pkce.next), publicOrigin(request.nextUrl.origin)),
+    );
     writeTokens(response.cookies, tokens);
     response.cookies.delete(PKCE_COOKIE);
     return response;

@@ -1,8 +1,20 @@
-import { Body, Controller, Delete, Get, HttpCode, Injectable, Param, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Injectable,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { conflict, notFound, unprocessable } from '../../common/errors';
 import type { AuthContext } from '../../common/request-context';
+import { pagination, toPage } from '../../common/pagination';
 import { idParam, optionalText, text } from '../../common/schemas';
 import { TenantDb, type Tx } from '../../prisma/tenant-db.service';
 import { AuditService } from '../core/audit.service';
@@ -21,6 +33,33 @@ const createRoleBody = z.object({
 const updateRoleBody = createRoleBody.partial();
 
 type Grant = z.infer<typeof grant>;
+const historyQuery = z.object({ ...pagination, roleId: z.uuid().optional() });
+
+type AuditGrant = { permissionKey: string; scope: string };
+type AuditRole = { id: string; name: string };
+
+/** One entry of the permissions history. */
+interface PermissionChange {
+  id: string;
+  at: Date;
+  by: { id: string; name: string } | null;
+  action: string;
+  role: { id: string | null; name: string } | null;
+  member: { id: string | null; name: string } | null;
+  added: string[];
+  removed: string[];
+}
+
+/** "lead.read (team)" style changes between two permission lists. */
+function grantChanges(before: AuditGrant[] = [], after: AuditGrant[] = []) {
+  const label = (g: AuditGrant) => `${g.permissionKey} (${g.scope})`;
+  const was = new Map(before.map((g) => [g.permissionKey, g.scope]));
+  const now = new Map(after.map((g) => [g.permissionKey, g.scope]));
+  return {
+    added: after.filter((g) => was.get(g.permissionKey) !== g.scope).map(label),
+    removed: before.filter((g) => !now.has(g.permissionKey)).map(label),
+  };
+}
 
 const roleInclude = {
   permissions: { select: { permissionKey: true, scope: true }, orderBy: { permissionKey: 'asc' as const } },
@@ -151,6 +190,70 @@ export class RolesService {
     });
   }
 
+  /**
+   * Who changed which permissions and role assignments, newest first (from the audit log): roles
+   * created, changed or deleted, and roles given to or taken from people.
+   */
+  history(ctx: AuthContext, query: z.infer<typeof historyQuery>) {
+    return this.db.run(ctx.organizationId, async (tx) => {
+      const rows = await tx.auditLog.findMany({
+        where: {
+          organizationId: ctx.organizationId,
+          OR: [
+            { entityType: 'role', ...(query.roleId ? { entityId: query.roleId } : {}) },
+            { entityType: 'user', action: { in: ['user.invited', 'user.updated'] } },
+          ],
+        },
+        include: { user: { select: { id: true, name: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 1000,
+      });
+      const entries = rows.flatMap((row): PermissionChange[] => {
+        const before = (row.before ?? {}) as Record<string, unknown>;
+        const after = (row.after ?? {}) as Record<string, unknown>;
+        if (row.entityType === 'role') {
+          const changes = grantChanges(
+            before.permissions as AuditGrant[] | undefined,
+            after.permissions as AuditGrant[] | undefined,
+          );
+          return [
+            {
+              id: row.id,
+              at: row.createdAt,
+              by: row.user,
+              action: row.action,
+              role: { id: row.entityId, name: (after.name ?? before.name ?? '') as string },
+              member: null,
+              added: changes.added,
+              removed: changes.removed,
+            },
+          ];
+        }
+        const was = ((before.roles ?? []) as AuditRole[]).map((r) => r.name);
+        const now = ((after.roles ?? []) as AuditRole[]).map((r) => r.name);
+        const added = now.filter((name) => !was.includes(name));
+        const removed = was.filter((name) => !now.includes(name));
+        if (added.length === 0 && removed.length === 0) return [];
+        const roleIds = [...((before.roles ?? []) as AuditRole[]), ...((after.roles ?? []) as AuditRole[])];
+        if (query.roleId && !roleIds.some((r) => r.id === query.roleId)) return [];
+        return [
+          {
+            id: row.id,
+            at: row.createdAt,
+            by: row.user,
+            action: row.action === 'user.invited' ? 'member.invited' : 'member.roles_changed',
+            role: null,
+            member: { id: row.entityId, name: (after.name ?? before.name ?? '') as string },
+            added,
+            removed,
+          },
+        ];
+      });
+      const page = entries.slice((query.page - 1) * query.pageSize, query.page * query.pageSize);
+      return toPage(page, entries.length, query);
+    });
+  }
+
   private async find(tx: Tx, ctx: AuthContext, id: string) {
     const role = await tx.role.findFirst({
       where: { id, organizationId: ctx.organizationId },
@@ -196,6 +299,13 @@ export class RolesController {
   @ApiOperation({ summary: 'List roles with their permissions and member counts' })
   list(@Ctx() ctx: AuthContext) {
     return this.roles.list(ctx);
+  }
+
+  @Get('roles/history')
+  @RequirePermission('role.read')
+  @ApiOperation({ summary: 'Permission and role assignment changes (audit history)' })
+  history(@Ctx() ctx: AuthContext, @Query({ schema: historyQuery }) query: z.infer<typeof historyQuery>) {
+    return this.roles.history(ctx, query);
   }
 
   @Get('roles/:id')

@@ -1,8 +1,10 @@
 import {
   amountInWords,
+  calculateAdjustment,
   calculateGst,
   GstInputError,
   paiseToString,
+  rupees,
   supplyTypeFor,
   toUnits,
   type GstLineInput,
@@ -197,5 +199,76 @@ describe('amount in words (Indian numbering)', () => {
     ],
   ])('%s → %s', (amount, expected) => {
     expect(amountInWords(amount)).toBe(expected);
+  });
+});
+
+describe('credit and debit note tax (calculateAdjustment)', () => {
+  it('splits CGST and SGST at half the original rate for intra-state notes', () => {
+    const result = calculateAdjustment(
+      [{ taxableValue: '185000', gstRate: '18', cessRate: '0' }],
+      'intra',
+      true,
+    );
+    expect(result.lines[0]).toEqual({
+      taxableValue: '185000.00',
+      cgst: '16650.00',
+      sgst: '16650.00',
+      igst: '0.00',
+      cess: '0.00',
+      lineTotal: '218300.00',
+    });
+    expect(result.totals).toMatchObject({ taxTotal: '33300.00', roundOff: '0.00', grandTotal: '218300.00' });
+  });
+
+  it('charges IGST at the full rate for inter-state notes, with cess', () => {
+    const result = calculateAdjustment(
+      [{ taxableValue: '1000', gstRate: '28', cessRate: '12' }],
+      'inter',
+      false,
+    );
+    expect(result.lines[0]).toMatchObject({
+      igst: '280.00',
+      cgst: '0.00',
+      cess: '120.00',
+      lineTotal: '1400.00',
+    });
+  });
+
+  it('rounds each tax half up to the paisa and the total to the rupee, exactly', () => {
+    // 0.10 * 5% = 0.005 → 0.01 per half; floating point would give 0.0049999...
+    const tiny = calculateAdjustment([{ taxableValue: '0.10', gstRate: '5', cessRate: '0' }], 'inter', false);
+    expect(tiny.lines[0].igst).toBe('0.01');
+    const rounded = calculateAdjustment(
+      [
+        { taxableValue: '333.33', gstRate: '18', cessRate: '0' },
+        { taxableValue: '0.01', gstRate: '12', cessRate: '0' },
+      ],
+      'intra',
+      true,
+    );
+    expect(rounded.totals).toMatchObject({
+      taxableTotal: '333.34',
+      cgstTotal: '30.00',
+      sgstTotal: '30.00',
+      roundOff: '-0.34',
+      grandTotal: '393.00',
+    });
+  });
+
+  it('rejects zero or negative amounts', () => {
+    expect(() =>
+      calculateAdjustment([{ taxableValue: '0', gstRate: '18', cessRate: '0' }], 'intra', true),
+    ).toThrow(GstInputError);
+  });
+});
+
+describe('rupees (exact decimal helpers)', () => {
+  it('adds, subtracts and compares in paise', () => {
+    expect(rupees.add('0.10', '0.20')).toBe('0.30');
+    expect(rupees.add('9999999999.99', '0.01')).toBe('10000000000.00');
+    expect(rupees.sub('100.00', '100.01')).toBe('-0.01');
+    expect(rupees.cmp('185000.01', '185000')).toBe(1);
+    expect(rupees.cmp('-1', '0')).toBe(-1);
+    expect(rupees.cmp('5.5', '5.50')).toBe(0);
   });
 });

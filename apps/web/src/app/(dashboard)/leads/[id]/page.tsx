@@ -29,6 +29,7 @@ import {
   TransferDialog,
 } from '@/components/leads/lead-actions';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -102,24 +103,41 @@ async function LeadDetail({ params }: { params: PageProps<'/leads/[id]'>['params
   const canUpdate = can(session, 'lead.update');
   const needsExecutives = can(session, 'lead.assign') || can(session, 'lead.transfer');
 
-  const [activities, assignments, transfers, followUps, quotations, conversations, customer, executives] = await Promise.all([
-    api<LeadActivity[]>(`/leads/${id}/activities`),
-    api<LeadAssignment[]>(`/leads/${id}/assignments`),
-    api<LeadTransfer[]>(`/leads/${id}/transfers`),
-    can(session, 'follow_up.read')
-      ? optional(api<Page<FollowUp>>('/follow-ups', { query: { leadId: id, pageSize: 100, sort: '-dueAt' } }))
-      : null,
-    can(session, 'quotation.read') ? optional(api<Page<Quotation>>('/quotations', { query: { leadId: id, pageSize: 50 } })) : null,
-    can(session, 'whatsapp.read')
-      ? optional(api<Page<WhatsappConversation>>('/whatsapp/conversations', { query: { leadId: id, pageSize: 5 } }))
-      : null,
-    lead.customerId && can(session, 'customer.read') ? optional(api<Customer>(`/customers/${lead.customerId}`)) : null,
-    needsExecutives
-      ? optional(api<Page<Member>>('/users', { query: { permission: 'lead.receive', status: 'active', pageSize: 100 } }))
-      : null,
-  ]);
+  const [activities, assignments, transfers, followUps, quotations, conversations, customer, executives] =
+    await Promise.all([
+      api<LeadActivity[]>(`/leads/${id}/activities`),
+      api<LeadAssignment[]>(`/leads/${id}/assignments`),
+      api<LeadTransfer[]>(`/leads/${id}/transfers`),
+      can(session, 'follow_up.read')
+        ? optional(
+            api<Page<FollowUp>>('/follow-ups', { query: { leadId: id, pageSize: 100, sort: '-dueAt' } }),
+          )
+        : null,
+      can(session, 'quotation.read')
+        ? optional(api<Page<Quotation>>('/quotations', { query: { leadId: id, pageSize: 50 } }))
+        : null,
+      can(session, 'whatsapp.read')
+        ? optional(
+            api<Page<WhatsappConversation>>('/whatsapp/conversations', {
+              query: { leadId: id, pageSize: 5 },
+            }),
+          )
+        : null,
+      lead.customerId && can(session, 'customer.read')
+        ? optional(api<Customer>(`/customers/${lead.customerId}`))
+        : null,
+      needsExecutives
+        ? optional(
+            api<Page<Member>>('/users', {
+              query: { permission: 'lead.receive', status: 'active', pageSize: 100 },
+            }),
+          )
+        : null,
+    ]);
   const conversation = conversations?.data[0];
-  const messages = conversation ? await optional(api<WhatsappMessage[]>(`/whatsapp/conversations/${conversation.id}/messages`)) : null;
+  const messages = conversation
+    ? await optional(api<WhatsappMessage[]>(`/whatsapp/conversations/${conversation.id}/messages`))
+    : null;
 
   const executiveOptions = (executives?.data ?? [])
     .filter((m) => m.id !== lead.assignedTo?.id)
@@ -148,12 +166,23 @@ async function LeadDetail({ params }: { params: PageProps<'/leads/[id]'>['params
         }
         actions={
           <>
-            {canUpdate ? <StatusDialog action={changeLeadStatus.bind(null, lead.id)} current={lead.status} /> : null}
+            {/* Keyed by status so the dialog starts from the saved status after every change. */}
+            {canUpdate ? (
+              <StatusDialog
+                key={lead.status}
+                action={changeLeadStatus.bind(null, lead.id)}
+                current={lead.status}
+              />
+            ) : null}
             {!lead.assignedTo && !closed && can(session, 'lead.assign') ? (
               <AssignDialog action={assignLead.bind(null, lead.id)} executives={executiveOptions} />
             ) : null}
             {lead.assignedTo && !closed && can(session, 'lead.transfer') ? (
-              <TransferDialog action={transferLead.bind(null, lead.id)} executives={executiveOptions} currentOwner={lead.assignedTo.name} />
+              <TransferDialog
+                action={transferLead.bind(null, lead.id)}
+                executives={executiveOptions}
+                currentOwner={lead.assignedTo.name}
+              />
             ) : null}
             {!lead.customerId && canUpdate && can(session, 'customer.create') ? (
               <ConvertLeadDialog action={convertLead.bind(null, lead.id)} />
@@ -163,17 +192,22 @@ async function LeadDetail({ params }: { params: PageProps<'/leads/[id]'>['params
       />
 
       {lead.status === 'lost' && lead.lostReason ? (
-        <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">Lost: {lead.lostReason}</p>
+        <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          Lost: {lead.lostReason}
+        </p>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="flex flex-col gap-6">
+      <div className="grid gap-6 xl:grid-cols-3">
+        <div className="grid content-start gap-6 md:grid-cols-2 xl:grid-cols-1">
           <InfoCard icon={<UserRound />} title="Customer details">
             <InfoRow label="Contact">{lead.contactName}</InfoRow>
             <InfoRow label="Company">{lead.companyName}</InfoRow>
             <InfoRow label="Mobile">
               {lead.mobileE164 ? (
-                <a href={`tel:${lead.mobileE164}`} className="inline-flex items-center gap-1 text-primary hover:underline">
+                <a
+                  href={`tel:${lead.mobileE164}`}
+                  className="inline-flex items-center gap-1 text-primary hover:underline"
+                >
                   <Phone className="size-3.5" />
                   {formatPhone(lead.mobileE164)}
                 </a>
@@ -182,18 +216,25 @@ async function LeadDetail({ params }: { params: PageProps<'/leads/[id]'>['params
             <InfoRow label="WhatsApp">{formatPhone(lead.whatsappE164)}</InfoRow>
             <InfoRow label="E-mail">
               {lead.email ? (
-                <a href={`mailto:${lead.email}`} className="inline-flex items-center gap-1 text-primary hover:underline">
+                <a
+                  href={`mailto:${lead.email}`}
+                  className="inline-flex items-center gap-1 text-primary hover:underline"
+                >
                   <Mail className="size-3.5" />
                   {lead.email}
                 </a>
               ) : null}
             </InfoRow>
-            <InfoRow label="Location">{[lead.city, stateName(lead.stateCode)].filter(Boolean).join(', ')}</InfoRow>
+            <InfoRow label="Location">
+              {[lead.city, stateName(lead.stateCode)].filter(Boolean).join(', ')}
+            </InfoRow>
             <InfoRow label="Customer">
               {lead.customer ? (
                 <span>
                   {lead.customer.name} ({lead.customer.customerNumber})
-                  {customer?.gstin ? <span className="block text-xs text-muted-foreground">GSTIN {customer.gstin}</span> : null}
+                  {customer?.gstin ? (
+                    <span className="block text-xs text-muted-foreground">GSTIN {customer.gstin}</span>
+                  ) : null}
                 </span>
               ) : (
                 <span className="text-muted-foreground">Not converted yet</span>
@@ -207,7 +248,10 @@ async function LeadDetail({ params }: { params: PageProps<'/leads/[id]'>['params
               <>
                 <InfoRow label="Campaign">
                   {can(session, 'qr.read') ? (
-                    <Link href={`/qr-campaigns/${lead.qrCode.campaign.id}`} className="text-primary hover:underline">
+                    <Link
+                      href={`/qr-campaigns/${lead.qrCode.campaign.id}`}
+                      className="text-primary hover:underline"
+                    >
                       {lead.qrCode.campaign.name}
                     </Link>
                   ) : (
@@ -225,27 +269,38 @@ async function LeadDetail({ params }: { params: PageProps<'/leads/[id]'>['params
             {lead.assignedTo ? (
               <>
                 <InfoRow label="Executive">{lead.assignedTo.name}</InfoRow>
-                <InfoRow label="Since">{currentAssignment ? formatDateTime(currentAssignment.assignedAt, tz) : null}</InfoRow>
-                <InfoRow label="How">{currentAssignment ? ASSIGNMENT_LABELS[currentAssignment.method] : null}</InfoRow>
+                <InfoRow label="Since">
+                  {currentAssignment ? formatDateTime(currentAssignment.assignedAt, tz) : null}
+                </InfoRow>
+                <InfoRow label="How">
+                  {currentAssignment ? ASSIGNMENT_LABELS[currentAssignment.method] : null}
+                </InfoRow>
               </>
             ) : (
               <p className="text-sm text-muted-foreground">Not assigned yet.</p>
             )}
-            <InfoRow label="Last contact">{formatDateTime(lead.lastContactedAt, tz) || 'Not contacted yet'}</InfoRow>
-            <InfoRow label="Next follow-up">{formatDateTime(lead.nextFollowUpAt, tz) || 'None scheduled'}</InfoRow>
+            <InfoRow label="Last contact">
+              {formatDateTime(lead.lastContactedAt, tz) || 'Not contacted yet'}
+            </InfoRow>
+            <InfoRow label="Next follow-up">
+              {formatDateTime(lead.nextFollowUpAt, tz) || 'None scheduled'}
+            </InfoRow>
           </InfoCard>
 
           <InfoCard icon={<Settings2 />} title="Product requirements">
-            <InfoRow label="Product">{lead.product ? `${lead.product.name} (${lead.product.sku})` : 'Not decided'}</InfoRow>
+            <InfoRow label="Product">
+              {lead.product ? `${lead.product.name} (${lead.product.sku})` : 'Not decided'}
+            </InfoRow>
             <InfoRow label="Quantity">{lead.quantity}</InfoRow>
             <InfoRow label="Est. value">{formatMoney(lead.estimatedValue)}</InfoRow>
             {lead.requirement ? <p className="text-sm whitespace-pre-line">{lead.requirement}</p> : null}
           </InfoCard>
         </div>
 
-        <div className="lg:col-span-2">
+        <div className="xl:col-span-2">
           <Tabs defaultValue="activity" className="gap-4">
-            <TabsList className="flex h-auto w-full flex-wrap justify-start">
+            {/* On narrow screens the tabs wrap onto a second row; the list grows with them. */}
+            <TabsList className="w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto *:h-7 *:flex-none">
               <TabsTrigger value="activity">
                 <NotebookPen /> Notes & activity
               </TabsTrigger>
@@ -260,7 +315,7 @@ async function LeadDetail({ params }: { params: PageProps<'/leads/[id]'>['params
                 <FileText /> Quotations
               </TabsTrigger>
               <TabsTrigger value="ownership">
-                <ArrowRightLeft /> Assignment history
+                <ArrowRightLeft /> Transfer history
               </TabsTrigger>
             </TabsList>
 
@@ -304,18 +359,27 @@ async function LeadDetail({ params }: { params: PageProps<'/leads/[id]'>['params
                   ) : (
                     <ul className="flex flex-col divide-y rounded-lg border">
                       {followUps.data.map((followUp) => (
-                        <li key={followUp.id} className="flex flex-wrap items-start justify-between gap-3 p-3">
+                        <li
+                          key={followUp.id}
+                          className="flex flex-wrap items-start justify-between gap-3 p-3"
+                        >
                           <div className="flex min-w-0 flex-col gap-1">
                             <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                               {formatDateTime(followUp.dueAt, tz)}
-                              <Badge variant="outline">{CHANNEL_LABELS[followUp.channel] ?? followUp.channel}</Badge>
+                              <Badge variant="outline">
+                                {CHANNEL_LABELS[followUp.channel] ?? followUp.channel}
+                              </Badge>
                               <FollowUpStatus followUp={followUp} />
                             </p>
-                            {followUp.remarks ? <p className="text-sm text-muted-foreground">{followUp.remarks}</p> : null}
+                            {followUp.remarks ? (
+                              <p className="text-sm text-muted-foreground">{followUp.remarks}</p>
+                            ) : null}
                             {followUp.outcome ? <p className="text-sm">Outcome: {followUp.outcome}</p> : null}
                             <p className="text-xs text-muted-foreground">
                               {followUp.assignedTo.name} · {PRIORITY_LABELS[followUp.priority]} priority
-                              {followUp.rescheduleCount > 0 ? ` · rescheduled ${followUp.rescheduleCount}x` : ''}
+                              {followUp.rescheduleCount > 0
+                                ? ` · rescheduled ${followUp.rescheduleCount}x`
+                                : ''}
                             </p>
                           </div>
                           {followUp.status === 'pending' && can(session, 'follow_up.manage') ? (
@@ -334,19 +398,27 @@ async function LeadDetail({ params }: { params: PageProps<'/leads/[id]'>['params
 
             <TabsContent value="whatsapp">
               {conversations === null ? (
-                <p className="text-sm text-muted-foreground">You do not have access to WhatsApp conversations.</p>
+                <p className="text-sm text-muted-foreground">
+                  You do not have access to WhatsApp conversations.
+                </p>
               ) : !conversation || !messages || messages.length === 0 ? (
                 <EmptyState icon={<MessagesSquare />} title="No WhatsApp conversation yet">
-                  Messages sent to or received from {formatPhone(lead.whatsappE164 ?? lead.mobileE164) || 'this lead'} appear here.
+                  Messages sent to or received from{' '}
+                  {formatPhone(lead.whatsappE164 ?? lead.mobileE164) || 'this lead'} appear here.
                 </EmptyState>
               ) : (
                 <Card>
                   <CardHeader>
                     <CardTitle className="flex items-center justify-between gap-2 text-base">
                       {conversation.contactName ?? `+${conversation.contactWaId}`}
-                      <Badge variant={conversation.serviceWindowOpen ? 'secondary' : 'outline'}>
-                        {conversation.serviceWindowOpen ? '24-hour window open' : 'Templates only'}
-                      </Badge>
+                      <span className="flex items-center gap-2">
+                        <Badge variant={conversation.serviceWindowOpen ? 'secondary' : 'outline'}>
+                          {conversation.serviceWindowOpen ? '24-hour window open' : 'Templates only'}
+                        </Badge>
+                        <Button asChild size="sm" variant="outline">
+                          <Link href={`/whatsapp?c=${conversation.id}`}>Open in inbox</Link>
+                        </Button>
+                      </span>
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
@@ -356,12 +428,16 @@ async function LeadDetail({ params }: { params: PageProps<'/leads/[id]'>['params
                           key={message.id}
                           className={cn(
                             'max-w-[85%] rounded-lg px-3 py-2 text-sm',
-                            message.direction === 'outbound' ? 'self-end bg-primary/10' : 'self-start bg-muted',
+                            message.direction === 'outbound'
+                              ? 'self-end bg-primary/10'
+                              : 'self-start bg-muted',
                           )}
                         >
                           <p className="whitespace-pre-line">
                             {message.content.text ??
-                              (message.content.template ? `Template: ${message.content.template.name}` : `(${message.type})`)}
+                              (message.content.template
+                                ? `Template: ${message.content.template.name}`
+                                : `(${message.type})`)}
                           </p>
                           <p className="mt-1 text-xs text-muted-foreground">
                             {formatDateTime(message.createdAt, tz)}
@@ -405,7 +481,9 @@ async function LeadDetail({ params }: { params: PageProps<'/leads/[id]'>['params
                           <TableCell>{formatDate(q.quotationDate, 'UTC')}</TableCell>
                           <TableCell className="capitalize">{q.status}</TableCell>
                           <TableCell>{q.owner?.name}</TableCell>
-                          <TableCell className="text-right tabular-nums">{formatMoney(q.grandTotal)}</TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {formatMoney(q.grandTotal)}
+                          </TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -425,7 +503,10 @@ async function LeadDetail({ params }: { params: PageProps<'/leads/[id]'>['params
                   ) : (
                     <ol className="flex flex-col divide-y">
                       {assignments.map((a) => (
-                        <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                        <li
+                          key={a.id}
+                          className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"
+                        >
                           <span className="flex items-center gap-2">
                             <span className="font-medium">{a.user.name}</span>
                             <Badge variant="outline">{ASSIGNMENT_LABELS[a.method] ?? a.method}</Badge>
@@ -444,7 +525,7 @@ async function LeadDetail({ params }: { params: PageProps<'/leads/[id]'>['params
               </Card>
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-base">Transfers</CardTitle>
+                  <CardTitle className="text-base">Transfers ({transfers.length})</CardTitle>
                 </CardHeader>
                 <CardContent>
                   {transfers.length === 0 ? (
@@ -458,6 +539,9 @@ async function LeadDetail({ params }: { params: PageProps<'/leads/[id]'>['params
                             <span className="font-medium">{t.toUser.name}</span>
                           </span>
                           <span>Reason: {t.reason}</span>
+                          {t.remarks ? (
+                            <span className="text-muted-foreground">Remarks: {t.remarks}</span>
+                          ) : null}
                           <span className="text-xs text-muted-foreground">
                             {formatDateTime(t.createdAt, tz)} · by {t.transferredBy.name}
                           </span>
@@ -493,7 +577,9 @@ function InfoRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid grid-cols-[7rem_1fr] gap-2 text-sm">
       <span className="text-muted-foreground">{label}</span>
-      <span className="min-w-0 break-words">{children || <span className="text-muted-foreground">Not given</span>}</span>
+      <span className="min-w-0 break-words">
+        {children || <span className="text-muted-foreground">Not given</span>}
+      </span>
     </div>
   );
 }
@@ -523,7 +609,8 @@ function ActivityIcon({ type }: { type: string }) {
 }
 
 function FollowUpStatus({ followUp }: { followUp: FollowUp }) {
-  if (followUp.status === 'done') return <Badge className="border-transparent bg-success/15 text-success">Done</Badge>;
+  if (followUp.status === 'done')
+    return <Badge className="border-transparent bg-success/15 text-success">Done</Badge>;
   if (followUp.status === 'cancelled') return <Badge variant="outline">Cancelled</Badge>;
   if (followUp.isOverdue) return <Badge variant="destructive">Overdue</Badge>;
   return <Badge variant="secondary">Pending</Badge>;
@@ -533,9 +620,9 @@ function LeadSkeleton() {
   return (
     <div className="flex flex-col gap-6">
       <Skeleton className="h-16 w-1/2" />
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid gap-6 xl:grid-cols-3">
         <Skeleton className="h-[36rem]" />
-        <Skeleton className="h-[36rem] lg:col-span-2" />
+        <Skeleton className="h-[36rem] xl:col-span-2" />
       </div>
     </div>
   );

@@ -1,14 +1,19 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@crm/db';
 import { z } from 'zod';
+import { csvCell } from '../../common/csv';
+import { displayDateTime, localDate } from '../../common/dates';
+import { stateLabel } from '../../common/gst-reference';
 import { conflict, notFound, unprocessable } from '../../common/errors';
 import { gstin, gstinParts, pan, phoneE164 } from '../../common/india';
 import { pageArgs, pagination, sortParam, toOrderBy, toPage } from '../../common/pagination';
 import type { AuthContext } from '../../common/request-context';
 import { email, optionalText, stateCode, text } from '../../common/schemas';
 import { TenantDb, type Tx } from '../../prisma/tenant-db.service';
+import { ScopeService } from '../access/scope.service';
 import { AuditService } from '../core/audit.service';
 import { formatDocumentNumber, NumberingService } from '../core/numbering';
+import { ImportFileError, importCustomersBody, parseCustomerCsv } from './customer-import';
 
 export const contactBody = z.object({
   name: text(120),
@@ -52,14 +57,33 @@ export const createCustomerBody = z.object({
     .default(false)
     .describe('Create even if the mobile, e-mail or GSTIN already exists'),
 });
-export const updateCustomerBody = z.object(customerFields).partial();
+export const updateCustomerBody = z
+  .object(customerFields)
+  .partial()
+  .extend({
+    allowDuplicate: z
+      .boolean()
+      .default(false)
+      .describe('Save even if another customer has the same mobile, e-mail or GSTIN'),
+  });
 export const listCustomersQuery = z.object({
   ...pagination,
   q: z.string().trim().max(100).optional().describe('Search name, company, mobile, e-mail, GSTIN or number'),
   customerType: z.enum(['b2b', 'b2c', 'dealer', 'institution', 'government']).optional(),
   stateCode: stateCode.optional(),
+  status: z
+    .enum(['active', 'inactive', 'all'])
+    .default('all')
+    .describe('Inactive customers are kept on record but cannot start new documents'),
   sort: sortParam(['name', 'customerNumber', 'createdAt', 'updatedAt'], 'name'),
 });
+
+/** Per-customer totals on the list; null where the member may not see that information. */
+export interface CustomerTotals {
+  quotations: number | null;
+  invoices: number | null;
+  outstanding: string | null;
+}
 
 type CustomerFields = Partial<z.infer<typeof updateCustomerBody>>;
 
@@ -98,34 +122,96 @@ export class CustomersService {
     private readonly db: TenantDb,
     private readonly audit: AuditService,
     private readonly numbering: NumberingService,
+    private readonly scopes: ScopeService,
   ) {}
 
   list(ctx: AuthContext, query: z.infer<typeof listCustomersQuery>) {
     return this.db.run(ctx.organizationId, async (tx) => {
-      const where: Prisma.CustomerWhereInput = {
-        organizationId: ctx.organizationId,
-        deletedAt: null,
-        customerType: query.customerType,
-        stateCode: query.stateCode,
-        ...(query.q
-          ? {
-              OR: [
-                { name: { contains: query.q, mode: 'insensitive' } },
-                { companyName: { contains: query.q, mode: 'insensitive' } },
-                { email: { contains: query.q, mode: 'insensitive' } },
-                { mobileE164: { contains: query.q.replace(/\D/g, '') || query.q } },
-                { gstin: { startsWith: query.q.toUpperCase() } },
-                { customerNumber: { contains: query.q.toUpperCase() } },
-              ],
-            }
-          : {}),
-      };
+      const where = this.listWhere(ctx, query);
       const [rows, total] = await Promise.all([
-        tx.customer.findMany({ where, orderBy: toOrderBy(query.sort), ...pageArgs(query) }),
+        tx.customer.findMany({
+          where,
+          orderBy: toOrderBy(query.sort),
+          ...pageArgs(query),
+          // Billing city for the list (default billing address first).
+          include: {
+            addresses: {
+              where: { type: 'billing' },
+              orderBy: { isDefault: 'desc' },
+              take: 1,
+              select: { city: true, stateCode: true },
+            },
+          },
+        }),
         tx.customer.count({ where }),
       ]);
-      return toPage(rows, total, query);
+      const totals = await this.totalsFor(
+        tx,
+        ctx,
+        rows.map((row) => row.id),
+      );
+      return toPage(
+        rows.map((row) => ({ ...row, totals: totals.get(row.id) })),
+        total,
+        query,
+      );
     });
+  }
+
+  /**
+   * Quotations, issued invoices and the unpaid balance per customer. Quotation counts follow the
+   * member's quotation scope; invoice figures need invoice.read.
+   */
+  private async totalsFor(tx: Tx, ctx: AuthContext, ids: string[]): Promise<Map<string, CustomerTotals>> {
+    const totals = new Map<string, CustomerTotals>(
+      ids.map((id) => [id, { quotations: null, invoices: null, outstanding: null }]),
+    );
+    if (ids.length === 0) return totals;
+    const org = ctx.organizationId;
+    if (this.scopes.has(ctx, 'quotation.read')) {
+      const owners = await this.scopes.userIds(tx, ctx, 'quotation.read');
+      const rows = await tx.$queryRaw<{ customer_id: string; count: number }[]>`
+        SELECT customer_id, COUNT(*)::int AS count FROM quotations
+        WHERE organization_id = ${org}::uuid AND customer_id = ANY(${ids}::uuid[])
+          AND (${owners}::uuid[] IS NULL OR owner_id = ANY(${owners}::uuid[]))
+        GROUP BY customer_id`;
+      for (const id of ids) totals.get(id)!.quotations = 0;
+      for (const row of rows) totals.get(row.customer_id)!.quotations = row.count;
+    }
+    if (this.scopes.has(ctx, 'invoice.read')) {
+      const rows = await tx.$queryRaw<{ customer_id: string; count: number; outstanding: string }[]>`
+        SELECT customer_id, COUNT(*)::int AS count,
+               COALESCE(SUM(grand_total - amount_paid), 0)::numeric(14,2)::text AS outstanding
+        FROM tax_invoices
+        WHERE organization_id = ${org}::uuid AND status = 'issued' AND customer_id = ANY(${ids}::uuid[])
+        GROUP BY customer_id`;
+      for (const id of ids) Object.assign(totals.get(id)!, { invoices: 0, outstanding: '0.00' });
+      for (const row of rows)
+        Object.assign(totals.get(row.customer_id)!, { invoices: row.count, outstanding: row.outstanding });
+    }
+    return totals;
+  }
+
+  private listWhere(ctx: AuthContext, query: z.infer<typeof listCustomersQuery>): Prisma.CustomerWhereInput {
+    return {
+      organizationId: ctx.organizationId,
+      deletedAt: null,
+      customerType: query.customerType,
+      stateCode: query.stateCode,
+      ...(query.status === 'all' ? {} : { isActive: query.status === 'active' }),
+      ...(query.q
+        ? {
+            OR: [
+              { name: { contains: query.q, mode: 'insensitive' } },
+              { companyName: { contains: query.q, mode: 'insensitive' } },
+              { email: { contains: query.q, mode: 'insensitive' } },
+              { mobileE164: { contains: query.q.replace(/\D/g, '') || query.q } },
+              { gstin: { startsWith: query.q.toUpperCase() } },
+              { customerNumber: { contains: query.q.toUpperCase() } },
+            ],
+          }
+        : {}),
+    };
   }
 
   get(ctx: AuthContext, id: string) {
@@ -188,12 +274,26 @@ export class CustomersService {
   }
 
   update(ctx: AuthContext, id: string, input: z.infer<typeof updateCustomerBody>) {
+    const { allowDuplicate, ...fields } = input;
     return this.db.run(ctx.organizationId, async (tx) => {
       const before = await this.find(tx, ctx, id, false);
       const body = normaliseTaxIds({
-        ...input,
-        gstin: input.gstin === undefined ? before.gstin : input.gstin,
+        ...fields,
+        gstin: fields.gstin === undefined ? before.gstin : fields.gstin,
       });
+      if (!allowDuplicate) {
+        // Only values that change are checked, so an existing (allowed) duplicate does not block edits.
+        await this.assertNotDuplicate(
+          tx,
+          ctx,
+          {
+            mobile: fields.mobile && fields.mobile !== before.mobileE164 ? fields.mobile : undefined,
+            email: fields.email && fields.email !== before.email ? fields.email : undefined,
+            gstin: body.gstin && body.gstin !== before.gstin ? body.gstin : undefined,
+          },
+          id,
+        );
+      }
       const after = await tx.customer.update({
         where: { id },
         data: toColumns(body),
@@ -227,6 +327,239 @@ export class CustomersService {
         before,
       });
     });
+  }
+
+  /** Deactivates or reactivates a customer. History and issued documents are untouched. */
+  setActive(ctx: AuthContext, id: string, isActive: boolean) {
+    return this.db.run(ctx.organizationId, async (tx) => {
+      const before = await this.find(tx, ctx, id, false);
+      if (before.isActive === isActive) {
+        throw unprocessable(
+          'STATUS_UNCHANGED',
+          isActive ? 'The customer is already active' : 'The customer is already inactive',
+        );
+      }
+      const after = await tx.customer.update({ where: { id }, data: { isActive }, include: detailInclude });
+      await this.audit.record(tx, ctx, {
+        action: isActive ? 'customer.activated' : 'customer.deactivated',
+        entityType: 'customer',
+        entityId: id,
+        before,
+        after,
+      });
+      return after;
+    });
+  }
+
+  /** CSV of the customers matching the list filters (paging ignored, up to 10,000). Audited. */
+  export(ctx: AuthContext, query: z.infer<typeof listCustomersQuery>) {
+    return this.db.run(ctx.organizationId, async (tx) => {
+      const rows = await tx.customer.findMany({
+        where: this.listWhere(ctx, query),
+        orderBy: toOrderBy(query.sort),
+        take: 10_000,
+        include: {
+          contacts: { where: { isPrimary: true }, take: 1 },
+          addresses: { where: { type: 'billing' }, orderBy: { isDefault: 'desc' }, take: 1 },
+        },
+      });
+      const columns = [
+        'Customer ID',
+        'Name',
+        'Company',
+        'Type',
+        'Contact person',
+        'Mobile',
+        'WhatsApp',
+        'E-mail',
+        'GSTIN',
+        'PAN',
+        'Address',
+        'City',
+        'State',
+        'PIN code',
+        'Country',
+        'Status',
+        'Created',
+      ];
+      const lines = rows.map((c) => {
+        const address = c.addresses[0];
+        return [
+          c.customerNumber,
+          c.name,
+          c.companyName,
+          c.customerType,
+          c.contacts[0]?.name,
+          c.mobileE164,
+          c.whatsappE164,
+          c.email,
+          c.gstin,
+          c.pan,
+          address ? [address.line1, address.line2].filter(Boolean).join(', ') : null,
+          address?.city,
+          stateLabel(address?.stateCode ?? c.stateCode),
+          address?.pincode,
+          c.country,
+          c.isActive ? 'Active' : 'Inactive',
+          localDate(c.createdAt, ctx.timezone),
+        ]
+          .map(csvCell)
+          .join(',');
+      });
+      await this.audit.record(tx, ctx, {
+        action: 'customer.exported',
+        entityType: 'customer',
+        after: { count: rows.length, filters: { ...query, page: undefined, pageSize: undefined } },
+      });
+      // Byte-order mark so Excel opens the UTF-8 file correctly.
+      return `${String.fromCharCode(0xfeff)}${[columns.join(','), ...lines].join('\r\n')}\r\n`;
+    });
+  }
+
+  /**
+   * Imports customers from CSV. "preview" validates every row (format, GSTIN/state/PAN agreement,
+   * duplicates inside the file and against existing customers) and saves nothing; "import" saves
+   * the valid rows in one transaction and reports the rest. Nothing is ever overwritten.
+   */
+  importCsv(ctx: AuthContext, body: z.infer<typeof importCustomersBody>) {
+    let parsed: ReturnType<typeof parseCustomerCsv>;
+    try {
+      parsed = parseCustomerCsv(body.csv);
+    } catch (error) {
+      if (error instanceof ImportFileError) {
+        throw unprocessable('IMPORT_FILE_INVALID', error.message);
+      }
+      throw error;
+    }
+    return this.db.run(
+      ctx.organizationId,
+      async (tx) => {
+        const candidates = parsed.rows.filter((row) => row.data);
+        const values = (key: 'mobile' | 'email' | 'gstin') =>
+          candidates.map((row) => row.data?.[key]).filter((value): value is string => Boolean(value));
+        const existing = await tx.customer.findMany({
+          where: {
+            organizationId: ctx.organizationId,
+            deletedAt: null,
+            OR: [
+              { mobileE164: { in: values('mobile') } },
+              { email: { in: values('email') } },
+              { gstin: { in: values('gstin') } },
+            ],
+          },
+          select: { customerNumber: true, mobileE164: true, email: true, gstin: true },
+        });
+        const match = (key: 'mobileE164' | 'email' | 'gstin', value?: string | null) =>
+          value ? existing.find((customer) => customer[key] === value) : undefined;
+
+        const results: {
+          line: number;
+          name: string;
+          status: 'valid' | 'invalid' | 'duplicate' | 'imported';
+          messages: string[];
+          customerNumber?: string;
+        }[] = [];
+        let imported = 0;
+        for (const row of parsed.rows) {
+          if (!row.data) {
+            const duplicate = row.errors.some((message) => message.includes('same as line'));
+            results.push({
+              line: row.line,
+              name: row.name,
+              status: duplicate ? 'duplicate' : 'invalid',
+              messages: row.errors,
+            });
+            continue;
+          }
+          const data = row.data;
+          const clash =
+            match('gstin', data.gstin) ?? match('mobileE164', data.mobile) ?? match('email', data.email);
+          if (clash) {
+            results.push({
+              line: row.line,
+              name: row.name,
+              status: 'duplicate',
+              messages: [`already exists as ${clash.customerNumber}`],
+            });
+            continue;
+          }
+          if (body.mode === 'preview') {
+            results.push({ line: row.line, name: row.name, status: 'valid', messages: [] });
+            continue;
+          }
+          const fields = normaliseTaxIds({
+            name: data.name,
+            companyName: data.companyName ?? null,
+            customerType: data.customerType,
+            mobile: data.mobile ?? null,
+            whatsapp: data.whatsapp ?? null,
+            email: data.email ?? null,
+            gstin: data.gstin ?? null,
+            pan: data.pan ?? null,
+            stateCode: data.state ?? null,
+            country: 'IN',
+            notes: data.notes ?? null,
+          });
+          const customer = await this.createInTx(
+            tx,
+            ctx,
+            fields,
+            data.contactPerson
+              ? [
+                  {
+                    name: data.contactPerson,
+                    designation: null,
+                    mobile: data.mobile ?? null,
+                    email: data.email ?? null,
+                    isPrimary: true,
+                  },
+                ]
+              : [],
+            data.addressLine1 && data.city && fields.stateCode
+              ? [
+                  {
+                    type: 'billing',
+                    line1: data.addressLine1,
+                    line2: data.addressLine2 ?? null,
+                    city: data.city,
+                    stateCode: fields.stateCode,
+                    pincode: data.pincode ?? null,
+                    country: 'IN',
+                    isDefault: true,
+                  },
+                ]
+              : [],
+          );
+          imported += 1;
+          results.push({
+            line: row.line,
+            name: row.name,
+            status: 'imported',
+            messages: [],
+            customerNumber: customer.customerNumber,
+          });
+        }
+        if (body.mode === 'import' && imported > 0) {
+          await this.audit.record(tx, ctx, {
+            action: 'customer.imported',
+            entityType: 'customer',
+            after: { imported, rows: parsed.rows.length },
+          });
+        }
+        const count = (status: string) => results.filter((result) => result.status === status).length;
+        return {
+          mode: body.mode,
+          total: results.length,
+          valid: body.mode === 'preview' ? count('valid') : imported,
+          imported,
+          invalid: count('invalid'),
+          duplicates: count('duplicate'),
+          unknownColumns: parsed.unknownColumns,
+          rows: results,
+        };
+      },
+      { timeoutMs: 120_000 },
+    );
   }
 
   // ── Contacts ──────────────────────────────────────────────────────────────
@@ -436,7 +769,7 @@ export class CustomersService {
           type: 'follow_up',
           id: f.id,
           at: f.createdAt,
-          title: `Follow-up (${f.channel}) due ${f.dueAt.toISOString()}`,
+          title: `Follow-up (${f.channel}) due ${displayDateTime(f.dueAt, ctx.timezone)}`,
           status: f.status,
         })),
         ...quotations.map((q) => ({
@@ -515,7 +848,7 @@ export class CustomersService {
     return row;
   }
 
-  private async assertNotDuplicate(tx: Tx, ctx: AuthContext, body: CustomerFields) {
+  private async assertNotDuplicate(tx: Tx, ctx: AuthContext, body: CustomerFields, exceptId?: string) {
     const conditions: Prisma.CustomerWhereInput[] = [];
     if (body.mobile) conditions.push({ mobileE164: body.mobile });
     if (body.email) conditions.push({ email: body.email });
@@ -524,7 +857,12 @@ export class CustomersService {
       return;
     }
     const existing = await tx.customer.findFirst({
-      where: { organizationId: ctx.organizationId, deletedAt: null, OR: conditions },
+      where: {
+        organizationId: ctx.organizationId,
+        deletedAt: null,
+        OR: conditions,
+        ...(exceptId ? { id: { not: exceptId } } : {}),
+      },
       select: { id: true, customerNumber: true, name: true, mobileE164: true, email: true, gstin: true },
     });
     if (existing) {

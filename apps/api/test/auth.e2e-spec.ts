@@ -126,6 +126,7 @@ describe('Authentication and access control', () => {
     const response = await ctx.http().get('/api/v1/auth/config').expect(200);
     expect(response.body).toEqual({
       configured: true,
+      missing: [],
       region: 'ap-southeast-2',
       userPoolId: expect.any(String),
       clientId: TEST_CLIENT_ID,
@@ -210,5 +211,24 @@ describe('Authentication and access control', () => {
       .expect(403);
     expect(response.body.error).toBe('ACCOUNT_DISABLED');
     await ctx.db.user.update({ where: { id: org.admin.userId }, data: { status: 'active' } });
+  });
+});
+
+describe('Sign-in not configured', () => {
+  it('answers 503 with details.service "sign_in", so the web app can show its sign-in page', async () => {
+    const app = await createTestApp(undefined, { COGNITO_USER_POOL_ID: '', COGNITO_CLIENT_ID: '' });
+    try {
+      const response = await app
+        .http()
+        .get('/api/v1/auth/me')
+        .set('Authorization', 'Bearer stale.session.token')
+        .expect(503);
+      expect(response.body).toMatchObject({
+        error: 'SERVICE_NOT_CONFIGURED',
+        details: { service: 'sign_in' },
+      });
+    } finally {
+      await app.close();
+    }
   });
 });

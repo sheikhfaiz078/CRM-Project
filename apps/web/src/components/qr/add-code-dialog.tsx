@@ -1,8 +1,8 @@
 'use client';
 
 import { Plus } from 'lucide-react';
-import { useActionState, useState } from 'react';
-import { Field, FormMessage, SubmitButton, type SelectOption } from '@/components/crm/form';
+import { useState } from 'react';
+import { Field, FormMessage, SubmitButton, type SelectOption, useActionForm } from '@/components/crm/form';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -27,11 +27,11 @@ export function AddQrCodeDialog({
   products: SelectOption[];
 }) {
   const [open, setOpen] = useState(false);
-  const [state, formAction] = useActionState(async (previous: ActionState, form: FormData) => {
+  const [state, onSubmit, pending] = useActionForm(async (previous: ActionState, form: FormData) => {
     const result = await action(previous, form);
     if (result.ok) setOpen(false);
     return result;
-  }, idle);
+  });
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
@@ -44,12 +44,19 @@ export function AddQrCodeDialog({
         <DialogHeader>
           <DialogTitle>Add a QR code</DialogTitle>
           <DialogDescription>
-            Each QR code has its own unique link, scan count and assignment rule, for example one per product or stall.
+            Each QR code has its own unique link, scan count and assignment rule, for example one per product
+            or stall.
           </DialogDescription>
         </DialogHeader>
-        <form action={formAction} className="flex flex-col gap-4">
+        <form onSubmit={onSubmit} className="flex flex-col gap-4">
           <Field label="Label" htmlFor="codeLabel" required error={state.fieldErrors?.label}>
-            <Input id="codeLabel" name="label" required maxLength={150} placeholder="e.g. Spin bike display" />
+            <Input
+              id="codeLabel"
+              name="label"
+              required
+              maxLength={150}
+              placeholder="e.g. Spin bike display"
+            />
           </Field>
           <AssignmentFields executives={executives} products={products} errors={state.fieldErrors ?? {}} />
           <FormMessage state={state.ok === false ? state : idle} />
@@ -57,7 +64,7 @@ export function AddQrCodeDialog({
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>
               Cancel
             </Button>
-            <SubmitButton>Create QR code</SubmitButton>
+            <SubmitButton pending={pending}>Create QR code</SubmitButton>
           </DialogFooter>
         </form>
       </DialogContent>

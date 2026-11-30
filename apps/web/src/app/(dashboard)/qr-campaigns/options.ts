@@ -8,9 +8,13 @@ export async function loadQrOptions() {
   const session = await getSession();
   const [executives, products] = await Promise.all([
     can(session, 'user.read')
-      ? api<Page<Member>>('/users', { query: { permission: 'lead.receive', status: 'active', pageSize: 100 } })
+      ? api<Page<Member>>('/users', {
+          query: { permission: 'lead.receive', status: 'active', pageSize: 100 },
+        })
       : null,
-    can(session, 'product.read') ? api<Page<ProductOption>>('/products', { query: { pageSize: 100, isActive: 'true' } }) : null,
+    can(session, 'product.read')
+      ? api<Page<ProductOption>>('/products', { query: { pageSize: 100, isActive: 'true' } })
+      : null,
   ]);
   return {
     executives: (executives?.data ?? []).map((m) => ({ value: m.id, label: m.name })),

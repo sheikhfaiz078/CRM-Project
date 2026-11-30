@@ -28,7 +28,7 @@ export async function AccountMenu() {
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" className="rounded-full" aria-label="Account menu">
           <Avatar className="size-8">
-            <AvatarFallback className="bg-accent text-xs font-medium text-accent-foreground">
+            <AvatarFallback className="bg-brand-ink text-xs font-bold text-white dark:bg-brand">
               {initials(session.user.name)}
             </AvatarFallback>
           </Avatar>

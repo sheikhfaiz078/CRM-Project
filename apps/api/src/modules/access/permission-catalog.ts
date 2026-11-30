@@ -35,7 +35,12 @@ export const PERMISSION_CATALOG = [
   { key: 'lead.delete', module: 'leads', scoped: false, description: 'Delete leads' },
   { key: 'lead.assign', module: 'leads', scoped: true, description: 'Assign unassigned leads' },
   { key: 'lead.transfer', module: 'leads', scoped: true, description: 'Transfer leads between executives' },
-  { key: 'lead.export', module: 'leads', scoped: false, description: 'Export leads (within your lead.read scope) as CSV' },
+  {
+    key: 'lead.export',
+    module: 'leads',
+    scoped: false,
+    description: 'Export leads (within your lead.read scope) as CSV',
+  },
   {
     key: 'lead.receive',
     module: 'leads',
@@ -60,6 +65,7 @@ export const PERMISSION_CATALOG = [
     description: 'Edit customers, contacts and addresses',
   },
   { key: 'customer.delete', module: 'customers', scoped: false, description: 'Delete customers' },
+  { key: 'customer.export', module: 'customers', scoped: false, description: 'Export customer data (CSV)' },
   { key: 'product.read', module: 'products', scoped: false, description: 'View products and specifications' },
   {
     key: 'product.manage',
@@ -68,12 +74,24 @@ export const PERMISSION_CATALOG = [
     description: 'Create and edit products, categories and specifications',
   },
   { key: 'product.cost.read', module: 'products', scoped: false, description: 'See product purchase prices' },
+  {
+    key: 'pricing.manage',
+    module: 'products',
+    scoped: false,
+    description: 'Set price limits and pricing rules (customer, category, quantity, promotions)',
+  },
   { key: 'quotation.read', module: 'quotations', scoped: true, description: 'View quotations' },
   {
     key: 'quotation.manage',
     module: 'quotations',
     scoped: true,
     description: 'Create, edit, send and revise quotations',
+  },
+  {
+    key: 'quotation.discount_approve',
+    module: 'quotations',
+    scoped: false,
+    description: 'Quote below the minimum or above the maximum selling price',
   },
 
   // Billing
@@ -106,10 +124,21 @@ export const PERMISSION_CATALOG = [
   {
     key: 'whatsapp.read',
     module: 'whatsapp',
-    scoped: false,
-    description: 'View WhatsApp conversations and templates',
+    scoped: true,
+    description: 'View WhatsApp conversations (own: assigned to me; team: my team)',
   },
-  { key: 'whatsapp.send', module: 'whatsapp', scoped: false, description: 'Send WhatsApp messages' },
+  {
+    key: 'whatsapp.send',
+    module: 'whatsapp',
+    scoped: true,
+    description: 'Send WhatsApp messages to leads and customers in scope',
+  },
+  {
+    key: 'whatsapp.assign',
+    module: 'whatsapp',
+    scoped: true,
+    description: 'Assign WhatsApp conversations and link them to leads and customers',
+  },
   {
     key: 'whatsapp.configure',
     module: 'whatsapp',

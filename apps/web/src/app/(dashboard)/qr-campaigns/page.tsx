@@ -82,7 +82,10 @@ async function CampaignTable({ searchParams }: { searchParams: PageProps<'/qr-ca
               return (
                 <TableRow key={campaign.id}>
                   <TableCell>
-                    <Link href={`/qr-campaigns/${campaign.id}`} className="font-medium text-primary hover:underline">
+                    <Link
+                      href={`/qr-campaigns/${campaign.id}`}
+                      className="font-medium text-primary hover:underline"
+                    >
                       {campaign.name}
                     </Link>
                     <div className="text-sm text-muted-foreground">
@@ -100,7 +103,9 @@ async function CampaignTable({ searchParams }: { searchParams: PageProps<'/qr-ca
                   <TableCell className="text-right tabular-nums">{campaign.stats.enquiries}</TableCell>
                   <TableCell className="text-right tabular-nums">{campaign.stats.won}</TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {campaign.stats.conversionPercent === null ? 'No scans yet' : `${campaign.stats.conversionPercent}%`}
+                    {campaign.stats.conversionPercent === null
+                      ? 'No scans yet'
+                      : `${campaign.stats.conversionPercent}%`}
                   </TableCell>
                 </TableRow>
               );

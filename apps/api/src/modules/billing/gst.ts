@@ -246,6 +246,92 @@ export function calculateGst(input: GstInput): GstResult {
   };
 }
 
+export interface AdjustmentLineInput {
+  /** Rupees, up to 2 decimals: the change in taxable value for this line. */
+  taxableValue: string;
+  gstRate: string;
+  cessRate: string;
+}
+
+export interface AdjustmentResult {
+  lines: Omit<GstLineResult, 'grossAmount' | 'discountAmount'>[];
+  totals: Omit<GstTotals, 'subtotal' | 'discountTotal' | 'chargesTotal'>;
+}
+
+/**
+ * Tax on a credit or debit note. Each line carries the taxable value being reduced or added at the
+ * rate of the invoice line it adjusts; the split (CGST + SGST or IGST) follows the original
+ * invoice's supply type. Same rounding rules as calculateGst.
+ */
+export function calculateAdjustment(
+  lines: AdjustmentLineInput[],
+  supplyType: SupplyKind,
+  roundOff: boolean,
+): AdjustmentResult {
+  const totals = { taxable: 0n, cgst: 0n, sgst: 0n, igst: 0n, cess: 0n };
+  const results = lines.map((line, index) => {
+    const taxable = toUnits(line.taxableValue, 2);
+    if (taxable <= 0n) {
+      throw new GstInputError('The amount must be greater than zero', `items.${index}.taxableValue`);
+    }
+    const rate = toUnits(line.gstRate, 2);
+    let cgst = 0n;
+    let sgst = 0n;
+    let igst = 0n;
+    if (supplyType === 'intra') {
+      cgst = divRound(taxable * rate, 20_000n);
+      sgst = cgst;
+    } else {
+      igst = divRound(taxable * rate, 10_000n);
+    }
+    const cess = divRound(taxable * toUnits(line.cessRate, 2), 10_000n);
+    totals.taxable += taxable;
+    totals.cgst += cgst;
+    totals.sgst += sgst;
+    totals.igst += igst;
+    totals.cess += cess;
+    return {
+      taxableValue: paiseToString(taxable),
+      cgst: paiseToString(cgst),
+      sgst: paiseToString(sgst),
+      igst: paiseToString(igst),
+      cess: paiseToString(cess),
+      lineTotal: paiseToString(taxable + cgst + sgst + igst + cess),
+    };
+  });
+  const tax = totals.cgst + totals.sgst + totals.igst + totals.cess;
+  const beforeRounding = totals.taxable + tax;
+  const grand = roundOff ? divRound(beforeRounding, 100n) * 100n : beforeRounding;
+  return {
+    lines: results,
+    totals: {
+      taxableTotal: paiseToString(totals.taxable),
+      cgstTotal: paiseToString(totals.cgst),
+      sgstTotal: paiseToString(totals.sgst),
+      igstTotal: paiseToString(totals.igst),
+      cessTotal: paiseToString(totals.cess),
+      taxTotal: paiseToString(tax),
+      roundOff: paiseToString(grand - beforeRounding),
+      grandTotal: paiseToString(grand),
+    },
+  };
+}
+
+/** Exact decimal arithmetic on 2-decimal rupee strings (never floating point). */
+export const rupees = {
+  add: (...values: string[]) => paiseToString(values.reduce((sum, value) => sum + toSignedPaise(value), 0n)),
+  sub: (a: string, b: string) => paiseToString(toSignedPaise(a) - toSignedPaise(b)),
+  cmp: (a: string, b: string) => {
+    const difference = toSignedPaise(a) - toSignedPaise(b);
+    return difference === 0n ? 0 : difference < 0n ? -1 : 1;
+  },
+};
+
+function toSignedPaise(value: string): bigint {
+  const trimmed = value.trim();
+  return trimmed.startsWith('-') ? -toUnits(trimmed.slice(1), 2) : toUnits(trimmed, 2);
+}
+
 const ONES = [
   '',
   'One',

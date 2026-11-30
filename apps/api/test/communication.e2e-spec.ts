@@ -220,7 +220,27 @@ describe('WhatsApp, e-mail and consent', () => {
   });
 
   describe('sending rules', () => {
-    it('sends approved templates and records the Meta message id', async () => {
+    it('sends approved templates only to contacts who opted in, and records the Meta message id', async () => {
+      const template = { name: 'quotation_followup', language: 'en', bodyParameters: ['Priya'] };
+      const refused = await ctx
+        .http()
+        .post('/api/v1/whatsapp/messages')
+        .set(exec.headers)
+        .send({ to: { leadId }, type: 'template', template })
+        .expect(422);
+      expect(refused.body.error).toBe('OPT_IN_REQUIRED');
+      const consent = await ctx
+        .http()
+        .post('/api/v1/consents')
+        .set(exec.headers)
+        .send({
+          channel: 'whatsapp',
+          contact: '9876500001',
+          status: 'opted_in',
+          note: 'Ticked the box at the expo',
+        })
+        .expect(201);
+      expect(consent.body).toMatchObject({ source: 'manual', note: 'Ticked the box at the expo' });
       const response = await ctx
         .http()
         .post('/api/v1/whatsapp/messages')
@@ -265,7 +285,11 @@ describe('WhatsApp, e-mail and consent', () => {
         .http()
         .post('/api/v1/whatsapp/messages')
         .set(exec.headers)
-        .send({ to: { leadId }, type: 'template', template: { name: 'quotation_followup', language: 'en' } })
+        .send({
+          to: { leadId },
+          type: 'template',
+          template: { name: 'quotation_followup', language: 'en', bodyParameters: ['Priya'] },
+        })
         .expect(502);
       expect(response.body.message).toContain('Message undeliverable');
       const failed = await ctx.db.whatsappMessage.findFirst({ where: { status: 'failed' } });
@@ -439,7 +463,8 @@ describe('WhatsApp, e-mail and consent', () => {
         to: ['accounts@mailco.example'],
         subject: expect.stringContaining(issued.body.invoiceNumber),
       });
-      expect(email.sent.at(-1)?.text).toContain('11800.00');
+      expect(email.sent.at(-1)?.text).toContain('₹11,800.00');
+      expect(email.sent.at(-1)?.html).toContain('Tax invoice');
       await ctx
         .http()
         .post('/api/v1/emails/documents')

@@ -17,6 +17,7 @@ import type {
   activityBody,
   assignBody,
   bulkAssignBody,
+  bulkTransferBody,
   convertBody,
   createLeadBody,
   historyQuery,
@@ -94,31 +95,82 @@ export class LeadsService {
         const where = await this.listWhere(tx, ctx, query);
         const total = await tx.lead.count({ where });
         if (total > EXPORT_LIMIT) {
-          throw unprocessable('EXPORT_TOO_LARGE', `Narrow the filters: ${total} leads match, the limit is ${EXPORT_LIMIT}`);
+          throw unprocessable(
+            'EXPORT_TOO_LARGE',
+            `Narrow the filters: ${total} leads match, the limit is ${EXPORT_LIMIT}`,
+          );
         }
         const rows = await tx.lead.findMany({ where, include: leadInclude, orderBy: toOrderBy(query.sort) });
         const header = [
-          'Lead number', 'Created', 'Status', 'Priority', 'Source', 'Campaign', 'QR code', 'Contact name', 'Company',
-          'Mobile', 'WhatsApp', 'E-mail', 'City', 'State', 'Product', 'Quantity', 'Estimated value', 'Requirement',
-          'Assigned to', 'Customer', 'Next follow-up', 'Last contacted', 'Lost reason',
+          'Lead number',
+          'Created',
+          'Status',
+          'Priority',
+          'Source',
+          'Campaign',
+          'QR code',
+          'Contact name',
+          'Company',
+          'Mobile',
+          'WhatsApp',
+          'E-mail',
+          'City',
+          'State',
+          'Product',
+          'Quantity',
+          'Estimated value',
+          'Requirement',
+          'Assigned to',
+          'Customer',
+          'Next follow-up',
+          'Last contacted',
+          'Lost reason',
         ];
         const lines = rows.map((l) =>
           [
-            l.leadNumber, l.createdAt.toISOString(), l.status, l.priority, l.source, l.qrCode?.campaign.name ?? '',
-            l.qrCode?.label ?? '', l.contactName, l.companyName, l.mobileE164, l.whatsappE164, l.email, l.city,
-            l.stateCode, l.product?.name ?? '', l.quantity?.toString() ?? '', l.estimatedValue?.toString() ?? '',
-            l.requirement, l.assignedTo?.name ?? '', l.customer?.name ?? '', l.nextFollowUpAt?.toISOString() ?? '',
-            l.lastContactedAt?.toISOString() ?? '', l.lostReason,
-          ].map(csvCell).join(','),
+            l.leadNumber,
+            l.createdAt.toISOString(),
+            l.status,
+            l.priority,
+            l.source,
+            l.qrCode?.campaign.name ?? '',
+            l.qrCode?.label ?? '',
+            l.contactName,
+            l.companyName,
+            l.mobileE164,
+            l.whatsappE164,
+            l.email,
+            l.city,
+            l.stateCode,
+            l.product?.name ?? '',
+            l.quantity?.toString() ?? '',
+            l.estimatedValue?.toString() ?? '',
+            l.requirement,
+            l.assignedTo?.name ?? '',
+            l.customer?.name ?? '',
+            l.nextFollowUpAt?.toISOString() ?? '',
+            l.lastContactedAt?.toISOString() ?? '',
+            l.lostReason,
+          ]
+            .map(csvCell)
+            .join(','),
         );
-        await this.audit.record(tx, ctx, { action: 'lead.exported', entityType: 'lead', after: { rows: rows.length, query } });
+        await this.audit.record(tx, ctx, {
+          action: 'lead.exported',
+          entityType: 'lead',
+          after: { rows: rows.length, query },
+        });
         return `${String.fromCharCode(0xfeff)}${[header.map(csvCell).join(','), ...lines].join('\r\n')}\r\n`;
       },
       { timeoutMs: 60_000 },
     );
   }
 
-  private async listWhere(tx: Tx, ctx: AuthContext, query: z.infer<typeof listLeadsQuery>): Promise<Prisma.LeadWhereInput> {
+  private async listWhere(
+    tx: Tx,
+    ctx: AuthContext,
+    query: z.infer<typeof listLeadsQuery>,
+  ): Promise<Prisma.LeadWhereInput> {
     {
       const filters: Prisma.LeadWhereInput[] = [await this.visibleWhere(tx, ctx, 'lead.read')];
       if (query.q) {
@@ -362,34 +414,11 @@ export class LeadsService {
   transfer(ctx: AuthContext, id: string, body: z.infer<typeof transferBody>) {
     return this.db.run(ctx.organizationId, async (tx) => {
       const lead = await this.lockVisible(tx, ctx, id, 'lead.transfer');
-      if (!lead.assignedToId) {
-        throw unprocessable('NOT_ASSIGNED', 'The lead is not assigned yet; assign it instead');
-      }
-      if (lead.assignedToId === body.toUserId) {
-        throw unprocessable('SAME_ASSIGNEE', 'The lead is already assigned to this user');
-      }
+      const problem = transferProblem(lead, body.toUserId);
+      if (problem) throw unprocessable(problem, TRANSFER_PROBLEMS[problem]);
       await this.assertCanAssignTo(tx, ctx, 'lead.transfer', body.toUserId);
-      const fromUserId = lead.assignedToId;
-
-      const transfer = await tx.leadTransfer.create({
-        data: {
-          organizationId: ctx.organizationId,
-          leadId: id,
-          fromUserId,
-          toUserId: body.toUserId,
-          transferredById: ctx.userId,
-          reason: body.reason,
-        },
-      });
-      await this.applyAssignment(tx, ctx, lead, body.toUserId, 'transfer', body.reason);
-      let followUpsMoved = 0;
-      if (body.transferFollowUps) {
-        const moved = await tx.followUp.updateMany({
-          where: { organizationId: ctx.organizationId, leadId: id, status: 'pending' },
-          data: { assignedToId: body.toUserId },
-        });
-        followUpsMoved = moved.count;
-      }
+      const fromUserId = lead.assignedToId as string;
+      const result = await this.transferLocked(tx, ctx, lead, body, { notify: true });
       await this.notifier.notify(tx, ctx.organizationId, [fromUserId], {
         type: 'lead.transferred_away',
         title: `Lead ${lead.leadNumber} was transferred to another executive`,
@@ -397,16 +426,137 @@ export class LeadsService {
         entityType: 'lead',
         entityId: id,
       });
-      const after = await tx.lead.findUniqueOrThrow({ where: { id }, include: leadInclude });
-      await this.audit.record(tx, ctx, {
-        action: 'lead.transferred',
-        entityType: 'lead',
-        entityId: id,
-        before: lead,
-        after: { ...after, transferId: transfer.id, reason: body.reason, followUpsMoved },
-      });
-      return { lead: after, transfer, followUpsMoved };
+      return result;
     });
+  }
+
+  /**
+   * Transfers several leads to one executive in a single transaction: either every lead moves or
+   * none does (the reply lists the leads that block it). Each lead keeps its full history; the
+   * new and previous executives get one summary notification each.
+   */
+  bulkTransfer(ctx: AuthContext, body: z.infer<typeof bulkTransferBody>) {
+    return this.db.run(
+      ctx.organizationId,
+      async (tx) => {
+        await this.assertCanAssignTo(tx, ctx, 'lead.transfer', body.toUserId);
+        const leads: Lead[] = [];
+        const problems: { path: string; message: string }[] = [];
+        for (const leadId of [...new Set(body.leadIds)]) {
+          const lead = await this.lockVisible(tx, ctx, leadId, 'lead.transfer').catch(() => null);
+          const problem = lead
+            ? (transferProblem(lead, body.toUserId) ??
+              (body.fromUserId && lead.assignedToId !== body.fromUserId ? 'DIFFERENT_OWNER' : null))
+            : 'NOT_FOUND';
+          if (problem) {
+            problems.push({
+              path: `leadIds.${leadId}`,
+              message: `${lead?.leadNumber ?? leadId}: ${TRANSFER_PROBLEMS[problem]}`,
+            });
+          } else if (lead) {
+            leads.push(lead);
+          }
+        }
+        if (problems.length > 0) {
+          throw unprocessable(
+            'LEADS_NOT_TRANSFERABLE',
+            `${problems.length} of the selected leads cannot be transferred; nothing was changed`,
+            problems,
+          );
+        }
+
+        const transfers: string[] = [];
+        let followUpsMoved = 0;
+        const byPreviousOwner = new Map<string, string[]>();
+        for (const lead of leads) {
+          const result = await this.transferLocked(tx, ctx, lead, body, { notify: false });
+          transfers.push(result.transfer.id);
+          followUpsMoved += result.followUpsMoved;
+          const owner = lead.assignedToId as string;
+          byPreviousOwner.set(owner, [...(byPreviousOwner.get(owner) ?? []), lead.leadNumber]);
+        }
+
+        const numbers = (list: string[]) =>
+          list.slice(0, 10).join(', ') + (list.length > 10 ? ' and more' : '');
+        const single = leads.length === 1 ? { entityType: 'lead', entityId: leads[0].id } : {};
+        if (body.toUserId !== ctx.userId) {
+          await this.notifier.notify(tx, ctx.organizationId, [body.toUserId], {
+            type: 'lead.transferred_to_you',
+            title: `${leads.length} ${leads.length === 1 ? 'lead was' : 'leads were'} transferred to you`,
+            body: `${numbers(leads.map((lead) => lead.leadNumber))}. Reason: ${body.reason}`,
+            ...single,
+          });
+        }
+        for (const [owner, list] of byPreviousOwner) {
+          await this.notifier.notify(tx, ctx.organizationId, [owner], {
+            type: 'lead.transferred_away',
+            title: `${list.length} of your ${list.length === 1 ? 'leads was' : 'leads were'} transferred to another executive`,
+            body: `${numbers(list)}. Reason: ${body.reason}`,
+            ...(list.length === 1
+              ? { entityType: 'lead', entityId: leads.find((l) => l.leadNumber === list[0])?.id }
+              : {}),
+          });
+        }
+        await this.audit.record(tx, ctx, {
+          action: 'lead.bulk_transferred',
+          entityType: 'lead',
+          after: {
+            toUserId: body.toUserId,
+            reason: body.reason,
+            remarks: body.remarks ?? null,
+            transfers,
+            followUpsMoved,
+          },
+        });
+        return { transferred: leads.length, transferIds: transfers, followUpsMoved };
+      },
+      { timeoutMs: 60_000 },
+    );
+  }
+
+  /** The transfer itself, on a lead already locked and checked: record, reassign, move follow-ups, audit. */
+  private async transferLocked(
+    tx: Tx,
+    ctx: AuthContext,
+    lead: Lead,
+    body: z.infer<typeof transferBody>,
+    options: { notify: boolean },
+  ) {
+    const transfer = await tx.leadTransfer.create({
+      data: {
+        organizationId: ctx.organizationId,
+        leadId: lead.id,
+        fromUserId: lead.assignedToId,
+        toUserId: body.toUserId,
+        transferredById: ctx.userId,
+        reason: body.reason,
+        remarks: body.remarks ?? null,
+      },
+    });
+    await this.applyAssignment(tx, ctx, lead, body.toUserId, 'transfer', body.reason, options);
+    let followUpsMoved = 0;
+    if (body.transferFollowUps) {
+      const moved = await tx.followUp.updateMany({
+        where: { organizationId: ctx.organizationId, leadId: lead.id, status: 'pending' },
+        data: { assignedToId: body.toUserId },
+      });
+      followUpsMoved = moved.count;
+    }
+    const after = await tx.lead.findUniqueOrThrow({ where: { id: lead.id }, include: leadInclude });
+    await this.audit.record(tx, ctx, {
+      action: 'lead.transferred',
+      entityType: 'lead',
+      entityId: lead.id,
+      before: lead,
+      after: {
+        ...after,
+        transferId: transfer.id,
+        reason: body.reason,
+        remarks: body.remarks ?? null,
+        followUpsMoved,
+      },
+    });
+    return { lead: after, transfer, followUpsMoved };
   }
 
   /**
@@ -420,6 +570,7 @@ export class LeadsService {
     userId: string,
     method: AssignmentMethod,
     note?: string,
+    options: { notify: boolean } = { notify: true },
   ) {
     const now = new Date();
     await tx.leadAssignment.updateMany({
@@ -449,7 +600,7 @@ export class LeadsService {
       `${method === 'transfer' ? 'Transferred' : 'Assigned'} to ${assignee?.name ?? 'user'}${note ? `: ${note}` : ''}`,
       { userId, method },
     );
-    if (userId !== actor.userId) {
+    if (options.notify && userId !== actor.userId) {
       await this.notifier.notify(tx, actor.organizationId, [userId], {
         type: method === 'transfer' ? 'lead.transferred_to_you' : 'lead.assigned',
         title: `Lead ${lead.leadNumber} ${method === 'transfer' ? 'was transferred' : 'was assigned'} to you`,
@@ -519,6 +670,17 @@ export class LeadsService {
         leadId: query.leadId,
         ...(query.userId ? { OR: [{ fromUserId: query.userId }, { toUserId: query.userId }] } : {}),
         ...(ids ? { AND: [{ OR: [{ fromUserId: { in: ids } }, { toUserId: { in: ids } }] }] } : {}),
+        ...(query.q
+          ? {
+              lead: {
+                OR: [
+                  { leadNumber: { contains: query.q.toUpperCase() } },
+                  { contactName: { contains: query.q, mode: 'insensitive' } },
+                  { companyName: { contains: query.q, mode: 'insensitive' } },
+                ],
+              },
+            }
+          : {}),
         createdAt: rangeOf(query),
       };
       const [rows, total] = await Promise.all([
@@ -786,11 +948,37 @@ export class LeadsService {
 }
 
 const transferInclude = {
-  lead: { select: { id: true, leadNumber: true, contactName: true } },
+  lead: {
+    select: {
+      id: true,
+      leadNumber: true,
+      contactName: true,
+      companyName: true,
+      status: true,
+      source: true,
+      customer: { select: { id: true, name: true, customerNumber: true } },
+    },
+  },
   fromUser: { select: { id: true, name: true } },
   toUser: { select: { id: true, name: true } },
   transferredBy: { select: { id: true, name: true } },
 } satisfies Prisma.LeadTransferInclude;
+
+type TransferProblem = 'NOT_FOUND' | 'NOT_ASSIGNED' | 'SAME_ASSIGNEE' | 'DIFFERENT_OWNER';
+
+const TRANSFER_PROBLEMS: Record<TransferProblem, string> = {
+  NOT_FOUND: 'the lead was not found',
+  NOT_ASSIGNED: 'The lead is not assigned yet; assign it instead',
+  SAME_ASSIGNEE: 'The lead is already assigned to this user',
+  DIFFERENT_OWNER: 'the lead now belongs to a different executive than the one selected',
+};
+
+/** Why a lead cannot be transferred to this user, or null if it can. */
+function transferProblem(lead: Pick<Lead, 'assignedToId'>, toUserId: string): TransferProblem | null {
+  if (!lead.assignedToId) return 'NOT_ASSIGNED';
+  if (lead.assignedToId === toUserId) return 'SAME_ASSIGNEE';
+  return null;
+}
 
 function rangeOf(query: { from?: string; to?: string }) {
   return {

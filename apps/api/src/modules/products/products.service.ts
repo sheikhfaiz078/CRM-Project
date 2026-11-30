@@ -1,16 +1,30 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma, Product } from '@crm/db';
+import { Prisma, type Product } from '@crm/db';
 import { z } from 'zod';
-import { conflict, notFound, unprocessable } from '../../common/errors';
+import { conflict, forbidden, notFound, unprocessable } from '../../common/errors';
+import { GST_RATE_MESSAGE, isGstRate, uqcUnit } from '../../common/gst-reference';
 import { hsnCode } from '../../common/india';
 import { pageArgs, pagination, sortParam, toOrderBy, toPage } from '../../common/pagination';
 import type { AuthContext } from '../../common/request-context';
-import { money, optionalText, queryBoolean, rate, text } from '../../common/schemas';
+import { money, optionalText, queryBoolean, queryList, rate, text } from '../../common/schemas';
 import { TenantDb, type Tx } from '../../prisma/tenant-db.service';
 import { ScopeService } from '../access/scope.service';
 import { AuditService } from '../core/audit.service';
+import {
+  attributeFilters,
+  customAttributesInput,
+  normaliseAttributes,
+  ProductAttributesService,
+} from './product-attributes.service';
+import { productFileSelect } from './product-files.service';
 
-const gstRate = rate.refine((value) => Number(value) <= 40, 'GST rate cannot exceed 40%');
+const gstRate = rate.refine(isGstRate, GST_RATE_MESSAGE);
+const code = z
+  .string()
+  .trim()
+  .min(1)
+  .max(60)
+  .regex(/^[A-Za-z0-9._/-]+$/, 'may contain letters, digits and . _ / - only');
 
 export const specificationBody = z.object({
   attribute: text(100),
@@ -19,18 +33,18 @@ export const specificationBody = z.object({
   sortOrder: z.number().int().min(0).max(10_000).default(0),
 });
 export const productBody = z.object({
-  sku: z
-    .string()
-    .trim()
-    .min(1)
-    .max(60)
-    .regex(/^[A-Za-z0-9._/-]+$/, 'may contain letters, digits and . _ / - only'),
+  sku: code,
+  productCode: code.nullish().describe('Model or manufacturer code; unique when given'),
   name: text(200),
   description: optionalText(5000),
   categoryId: z.uuid().nullish(),
-  unit: z.string().trim().min(1).max(20).default('nos'),
+  unit: uqcUnit.default('NOS').describe('GST unit code (UQC): NOS, PCS, KGS, SET ...'),
   sellingPrice: money,
   purchasePrice: money.nullish(),
+  minSellingPrice: money
+    .nullish()
+    .describe('Lowest unit price executives may quote without approval (needs pricing.manage)'),
+  maxSellingPrice: money.nullish().describe('Highest unit price that may be quoted (needs pricing.manage)'),
   gstRate,
   cessRate: rate.default('0'),
   hsnCode: hsnCode.nullish(),
@@ -40,19 +54,74 @@ export const productBody = z.object({
     .refine((v) => /^-?\d{1,9}(\.\d{1,3})?$/.test(v), 'must be a quantity with at most 3 decimals')
     .nullish(),
   isActive: z.boolean().default(true),
+  customAttributes: customAttributesInput
+    .optional()
+    .describe("Values for the organisation's product attributes, keyed by attribute key"),
   specifications: z.array(specificationBody).max(100).optional(),
 });
 export const updateProductBody = productBody.omit({ specifications: true }).partial();
 export const listProductsQuery = z.object({
   ...pagination,
-  q: z.string().trim().max(100).optional().describe('Search name, SKU or HSN code'),
+  q: z.string().trim().max(100).optional().describe('Search name, SKU, product code or HSN code'),
   categoryId: z.uuid().optional(),
+  includeSubcategories: queryBoolean.default(true).describe('Also list products of subcategories'),
   isActive: queryBoolean.optional(),
+  gstRate: rate.optional(),
+  hsnCode: z
+    .string()
+    .trim()
+    .regex(/^\d{2,8}$/)
+    .optional()
+    .describe('HSN/SAC code or its first digits'),
+  attributes: queryList(z.string().regex(/^[a-z][a-z0-9_]{0,39}:.{1,100}$/))
+    .optional()
+    .describe('Custom attribute filters, e.g. colour:Black,warranty_months:24'),
   minPrice: money.optional(),
   maxPrice: money.optional(),
   sort: sortParam(['name', 'sku', 'sellingPrice', 'createdAt', 'updatedAt'], 'name'),
 });
 export const categoryBody = z.object({ name: text(120), parentId: z.uuid().nullish() });
+
+type PriceLimits = {
+  sellingPrice: string | Prisma.Decimal;
+  minSellingPrice?: string | Prisma.Decimal | null;
+  maxSellingPrice?: string | Prisma.Decimal | null;
+};
+
+/** Minimum and maximum selling prices need pricing.manage and must surround the list price. */
+function checkPriceLimits(ctx: AuthContext, body: Partial<PriceLimits>, merged: PriceLimits) {
+  const touchesLimits = body.minSellingPrice !== undefined || body.maxSellingPrice !== undefined;
+  if (touchesLimits && !ctx.permissions.has('pricing.manage')) {
+    throw forbidden(
+      'Setting minimum or maximum selling prices requires pricing.manage',
+      'PRICING_PERMISSION_REQUIRED',
+    );
+  }
+  if (!touchesLimits && body.sellingPrice === undefined) return;
+  const list = new Prisma.Decimal(merged.sellingPrice);
+  const problems: { path: string; message: string }[] = [];
+  if (
+    merged.minSellingPrice !== null &&
+    merged.minSellingPrice !== undefined &&
+    list.lt(merged.minSellingPrice)
+  ) {
+    problems.push({ path: 'minSellingPrice', message: 'must not be more than the selling price' });
+  }
+  if (
+    merged.maxSellingPrice !== null &&
+    merged.maxSellingPrice !== undefined &&
+    list.gt(merged.maxSellingPrice)
+  ) {
+    problems.push({ path: 'maxSellingPrice', message: 'must not be less than the selling price' });
+  }
+  if (problems.length) {
+    throw unprocessable(
+      'INVALID_PRICE_LIMITS',
+      'The selling price must lie between the minimum and maximum',
+      problems,
+    );
+  }
+}
 
 /** Purchase price is confidential: only returned with product.cost.read. */
 export function presentProduct<T extends Pick<Product, 'purchasePrice'>>(ctx: AuthContext, product: T) {
@@ -69,6 +138,7 @@ export class ProductsService {
     private readonly db: TenantDb,
     private readonly audit: AuditService,
     private readonly scopes: ScopeService,
+    private readonly attributes: ProductAttributesService,
   ) {}
 
   // ── Categories ────────────────────────────────────────────────────────────
@@ -150,17 +220,28 @@ export class ProductsService {
   list(ctx: AuthContext, query: z.infer<typeof listProductsQuery>) {
     return this.db.run(ctx.organizationId, async (tx) => {
       const sort = query.sort.filter((s) => s.field !== 'purchasePrice');
+      const definitions = await this.attributes.definitions(tx, ctx.organizationId);
+      let categoryIds: string[] | undefined;
+      if (query.categoryId) {
+        categoryIds = query.includeSubcategories
+          ? await this.categoryTree(tx, ctx, query.categoryId)
+          : [query.categoryId];
+      }
       const where: Prisma.ProductWhereInput = {
         organizationId: ctx.organizationId,
         deletedAt: null,
-        categoryId: query.categoryId,
+        categoryId: categoryIds ? { in: categoryIds } : undefined,
         isActive: query.isActive,
+        gstRate: query.gstRate,
+        hsnCode: query.hsnCode ? { startsWith: query.hsnCode } : undefined,
         sellingPrice: { gte: query.minPrice, lte: query.maxPrice },
+        AND: attributeFilters(definitions, query.attributes),
         ...(query.q
           ? {
               OR: [
                 { name: { contains: query.q, mode: 'insensitive' } },
                 { sku: { contains: query.q, mode: 'insensitive' } },
+                { productCode: { contains: query.q, mode: 'insensitive' } },
                 { hsnCode: { startsWith: query.q } },
               ],
             }
@@ -169,14 +250,22 @@ export class ProductsService {
       const [rows, total] = await Promise.all([
         tx.product.findMany({
           where,
-          include: { category: { select: { id: true, name: true } } },
+          include: {
+            category: { select: { id: true, name: true } },
+            files: {
+              where: { kind: 'image' },
+              orderBy: { sortOrder: 'asc' },
+              take: 1,
+              select: { id: true },
+            },
+          },
           orderBy: toOrderBy(sort),
           ...pageArgs(query),
         }),
         tx.product.count({ where }),
       ]);
       return toPage(
-        rows.map((row) => presentProduct(ctx, row)),
+        rows.map(({ files, ...row }) => presentProduct(ctx, { ...row, imageId: files[0]?.id ?? null })),
         total,
         query,
       );
@@ -195,10 +284,16 @@ export class ProductsService {
         await this.findCategory(tx, ctx, body.categoryId);
       }
       await this.assertSkuFree(tx, ctx, body.sku);
-      const { specifications, ...data } = body;
+      if (body.productCode) {
+        await this.assertCodeFree(tx, ctx, body.productCode);
+      }
+      checkPriceLimits(ctx, body, body);
+      const { specifications, customAttributes, ...data } = body;
+      const definitions = await this.attributes.definitions(tx, ctx.organizationId);
       const product = await tx.product.create({
         data: {
           ...data,
+          customAttributes: normaliseAttributes(definitions, {}, customAttributes),
           organizationId: ctx.organizationId,
           createdById: ctx.userId,
           specifications: specifications?.length
@@ -229,18 +324,37 @@ export class ProductsService {
       if (body.sku && body.sku !== before.sku) {
         await this.assertSkuFree(tx, ctx, body.sku);
       }
+      if (body.productCode && body.productCode !== before.productCode) {
+        await this.assertCodeFree(tx, ctx, body.productCode);
+      }
+      const { customAttributes, ...changes } = body;
+      const definitions = await this.attributes.definitions(tx, ctx.organizationId);
+      const attributes =
+        customAttributes === undefined
+          ? undefined
+          : normaliseAttributes(
+              definitions,
+              before.customAttributes as Record<string, string | number | boolean>,
+              customAttributes,
+            );
       if (body.purchasePrice !== undefined && !this.scopes.has(ctx, 'product.cost.read')) {
         throw unprocessable(
           'COST_PERMISSION_REQUIRED',
           'Changing the purchase price requires product.cost.read',
         );
       }
+      checkPriceLimits(ctx, body, {
+        sellingPrice: body.sellingPrice ?? before.sellingPrice,
+        minSellingPrice: body.minSellingPrice !== undefined ? body.minSellingPrice : before.minSellingPrice,
+        maxSellingPrice: body.maxSellingPrice !== undefined ? body.maxSellingPrice : before.maxSellingPrice,
+      });
       const after = await tx.product.update({
         where: { id },
-        data: body,
+        data: { ...changes, customAttributes: attributes },
         include: {
           category: { select: { id: true, name: true } },
           specifications: { orderBy: { sortOrder: 'asc' } },
+          files: { orderBy: [{ kind: 'asc' }, { sortOrder: 'asc' }], select: productFileSelect },
         },
       });
       await this.audit.record(tx, ctx, {
@@ -363,8 +477,9 @@ export class ProductsService {
       where: { id, organizationId: ctx.organizationId, deletedAt: null },
       include: withDetails
         ? {
-            category: { select: { id: true, name: true } },
+            category: { select: { id: true, name: true, parentId: true } },
             specifications: { orderBy: { sortOrder: 'asc' } },
+            files: { orderBy: [{ kind: 'asc' }, { sortOrder: 'asc' }], select: productFileSelect },
           }
         : undefined,
     });
@@ -403,6 +518,31 @@ export class ProductsService {
     if (existing) {
       throw conflict('DUPLICATE_SKU', `SKU ${sku} is already used`, { productId: existing.id });
     }
+  }
+
+  private async assertCodeFree(tx: Tx, ctx: AuthContext, productCode: string) {
+    const existing = await tx.product.findUnique({
+      where: { organizationId_productCode: { organizationId: ctx.organizationId, productCode } },
+      select: { id: true },
+    });
+    if (existing) {
+      throw conflict('DUPLICATE_PRODUCT_CODE', `Product code ${productCode} is already used`, {
+        productId: existing.id,
+      });
+    }
+  }
+
+  /** The category and all of its subcategories (any depth). */
+  private async categoryTree(tx: Tx, ctx: AuthContext, rootId: string): Promise<string[]> {
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      WITH RECURSIVE tree AS (
+        SELECT id FROM product_categories
+        WHERE id = ${rootId}::uuid AND organization_id = ${ctx.organizationId}::uuid AND deleted_at IS NULL
+        UNION
+        SELECT c.id FROM product_categories c JOIN tree t ON c.parent_id = t.id WHERE c.deleted_at IS NULL
+      )
+      SELECT id::text AS id FROM tree`;
+    return rows.map((row) => row.id);
   }
 
   /** True when `candidate` is inside the subtree of `rootId`. */

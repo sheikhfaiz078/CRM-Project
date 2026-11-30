@@ -4,9 +4,12 @@ const ZONE = 'Asia/Kolkata';
 
 export function formatDate(value: string | null | undefined, timeZone = ZONE): string {
   if (!value) return '';
-  return new Intl.DateTimeFormat('en-IN', { timeZone, day: 'numeric', month: 'short', year: 'numeric' }).format(
-    new Date(value),
-  );
+  return new Intl.DateTimeFormat('en-IN', {
+    timeZone,
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date(value));
 }
 
 export function formatDateTime(value: string | null | undefined, timeZone = ZONE): string {
@@ -21,10 +24,42 @@ export function formatDateTime(value: string | null | undefined, timeZone = ZONE
   }).format(new Date(value));
 }
 
-/** "₹1,85,000.00" in Indian digit grouping. */
+/**
+ * "₹1,85,000.00" in Indian digit grouping, built from the decimal string the API sends (never
+ * through floating point, so every paisa shown is the stored amount).
+ */
 export function formatMoney(value: string | number | null | undefined): string {
   if (value === null || value === undefined || value === '') return '';
-  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(value));
+  const amount = formatAmount(String(value));
+  return amount.startsWith('-') ? `-₹${amount.slice(1)}` : `₹${amount}`;
+}
+
+/** "1180000.5" → "11,80,000.50". */
+export function formatAmount(value: string): string {
+  const trimmed = value.trim();
+  const negative = trimmed.startsWith('-');
+  const [whole = '0', fraction = ''] = trimmed.replace(/^-/, '').split('.');
+  const digits = whole.replace(/^0+(?=\d)/, '') || '0';
+  const last3 = digits.slice(-3);
+  const rest = digits.slice(0, -3);
+  const grouped = rest ? `${rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',')},${last3}` : last3;
+  return `${negative ? '-' : ''}${grouped}.${fraction.padEnd(2, '0').slice(0, 2)}`;
+}
+
+/** Today's date (YYYY-MM-DD) in the organisation's time zone. */
+export function todayIn(timeZone = ZONE): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
+/** "6.000" → "6", "2.500" → "2.5". */
+export function formatQuantity(value: string | null | undefined): string {
+  if (!value) return '';
+  return value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value;
 }
 
 /** +919876543210 → +91 98765 43210 */
@@ -61,6 +96,14 @@ export const SOURCE_LABELS: Record<LeadSource, string> = {
   whatsapp: 'WhatsApp',
   referral: 'Referral',
   other: 'Other',
+};
+
+export const CUSTOMER_TYPE_LABELS: Record<string, string> = {
+  b2b: 'Business (B2B)',
+  b2c: 'Individual (B2C)',
+  dealer: 'Dealer',
+  institution: 'Institution',
+  government: 'Government',
 };
 
 export const CHANNEL_LABELS: Record<string, string> = {

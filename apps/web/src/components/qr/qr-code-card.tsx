@@ -36,13 +36,19 @@ export function QrCodeCard({
       <CardHeader>
         <CardTitle className="flex items-start justify-between gap-2 text-base">
           <span className="min-w-0 break-words">{code.label}</span>
-          <Badge variant={code.isActive ? 'secondary' : 'outline'}>{code.isActive ? 'Active' : 'Inactive'}</Badge>
+          <Badge variant={code.isActive ? 'secondary' : 'outline'}>
+            {code.isActive ? 'Active' : 'Inactive'}
+          </Badge>
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="mx-auto w-48 rounded-lg border bg-white p-2">
           {/* eslint-disable-next-line @next/next/no-img-element -- served by our own route with auth */}
-          <img src={`/qr-codes/${code.id}/image?format=svg`} alt={`QR code for ${code.label}`} className="aspect-square w-full" />
+          <img
+            src={`/qr-codes/${code.id}/image?format=svg`}
+            alt={`QR code for ${code.label}`}
+            className="aspect-square w-full"
+          />
         </div>
         <div className="flex items-center gap-1 rounded-md border bg-muted/40 px-2 py-1">
           <span className="min-w-0 flex-1 truncate font-mono text-xs" title={code.publicUrl}>

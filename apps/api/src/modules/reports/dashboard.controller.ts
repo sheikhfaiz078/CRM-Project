@@ -31,12 +31,23 @@ export class DashboardService {
       const today = dayRange(now, ctx.timezone);
 
       const [leads] = await tx.$queryRaw<
-        { created: number; new_unassigned: number; open: number; won: number; lost: number; qr: number }[]
+        {
+          total: number;
+          created: number;
+          new_unassigned: number;
+          open: number;
+          assigned_open: number;
+          won: number;
+          lost: number;
+          qr: number;
+        }[]
       >`
         SELECT
+          COUNT(*)::int AS total,
           COUNT(*) FILTER (WHERE created_at >= ${range.start} AND created_at < ${range.end})::int AS created,
           COUNT(*) FILTER (WHERE status = 'new' AND assigned_to_id IS NULL)::int AS new_unassigned,
           COUNT(*) FILTER (WHERE status NOT IN ('won', 'lost'))::int AS open,
+          COUNT(*) FILTER (WHERE status NOT IN ('won', 'lost') AND assigned_to_id IS NOT NULL)::int AS assigned_open,
           COUNT(*) FILTER (WHERE status = 'won' AND won_at >= ${range.start} AND won_at < ${range.end})::int AS won,
           COUNT(*) FILTER (WHERE status = 'lost' AND updated_at >= ${range.start} AND updated_at < ${range.end})::int AS lost,
           COUNT(*) FILTER (WHERE source = 'qr' AND created_at >= ${range.start} AND created_at < ${range.end})::int AS qr
@@ -44,8 +55,11 @@ export class DashboardService {
         WHERE organization_id = ${org}::uuid AND deleted_at IS NULL
           AND (${ids}::uuid[] IS NULL OR assigned_to_id = ANY(${ids}::uuid[]))`;
 
-      const [followUps] = await tx.$queryRaw<{ due_today: number; overdue: number; done: number }[]>`
+      const [followUps] = await tx.$queryRaw<
+        { pending: number; due_today: number; overdue: number; done: number }[]
+      >`
         SELECT
+          COUNT(*) FILTER (WHERE status = 'pending')::int AS pending,
           COUNT(*) FILTER (WHERE status = 'pending' AND due_at >= ${today.start} AND due_at < ${today.end})::int AS due_today,
           COUNT(*) FILTER (WHERE status = 'pending' AND due_at < ${now})::int AS overdue,
           COUNT(*) FILTER (WHERE status = 'done' AND completed_at >= ${range.start} AND completed_at < ${range.end})::int AS done
@@ -69,14 +83,19 @@ export class DashboardService {
         range: { from: range.from, to: range.to },
         scope: this.scopes.scope(ctx, 'dashboard.read'),
         leads: {
+          /** Every current lead in scope (not deleted). */
+          total: leads.total,
           createdInRange: leads.created,
           awaitingAssignment: ids === null ? leads.new_unassigned : null,
           open: leads.open,
+          /** Open leads that have an owner. */
+          assignedOpen: leads.assigned_open,
           wonInRange: leads.won,
           lostInRange: leads.lost,
           qrEnquiriesInRange: leads.qr,
         },
         followUps: {
+          pending: followUps.pending,
           dueToday: followUps.due_today,
           overdue: followUps.overdue,
           completedInRange: followUps.done,
@@ -131,20 +150,29 @@ export class DashboardService {
       const tz = ctx.timezone;
       const months = query.months;
 
+      // Only rows inside the window are read (index on organization_id, created_at); months
+      // without leads are filled in from the series.
       const leadsByMonth = await tx.$queryRaw<{ month: string; created: number; won: number }[]>`
-        WITH series AS (
-          SELECT to_char(date_trunc('month', (now() AT TIME ZONE ${tz})) - (n || ' months')::interval, 'YYYY-MM') AS month
-          FROM generate_series(0, ${months - 1}) AS n
+        WITH bounds AS (
+          SELECT date_trunc('month', now() AT TIME ZONE ${tz}) - make_interval(months => ${months - 1}::int) AS first_month
+        ),
+        series AS (
+          SELECT to_char(b.first_month + make_interval(months => n), 'YYYY-MM') AS month
+          FROM bounds b, generate_series(0, ${months - 1}::int) AS n
+        ),
+        counts AS (
+          SELECT to_char(date_trunc('month', l.created_at AT TIME ZONE ${tz}), 'YYYY-MM') AS month,
+                 COUNT(*)::int AS created,
+                 COUNT(*) FILTER (WHERE l.status = 'won')::int AS won
+          FROM leads l, bounds b
+          WHERE l.organization_id = ${org}::uuid AND l.deleted_at IS NULL
+            AND l.created_at >= (b.first_month AT TIME ZONE ${tz})
+            AND (${ids}::uuid[] IS NULL OR l.assigned_to_id = ANY(${ids}::uuid[]))
+          GROUP BY 1
         )
-        SELECT s.month,
-               COUNT(l.id)::int AS created,
-               COUNT(l.id) FILTER (WHERE l.status = 'won')::int AS won
-        FROM series s
-        LEFT JOIN leads l
-          ON to_char(l.created_at AT TIME ZONE ${tz}, 'YYYY-MM') = s.month
-         AND l.organization_id = ${org}::uuid AND l.deleted_at IS NULL
-         AND (${ids}::uuid[] IS NULL OR l.assigned_to_id = ANY(${ids}::uuid[]))
-        GROUP BY s.month ORDER BY s.month`;
+        SELECT s.month, COALESCE(c.created, 0) AS created, COALESCE(c.won, 0) AS won
+        FROM series s LEFT JOIN counts c USING (month)
+        ORDER BY s.month`;
 
       const leadsBySource = await tx.$queryRaw<{ source: string; count: number }[]>`
         SELECT source::text, COUNT(*)::int AS count FROM leads
@@ -159,21 +187,39 @@ export class DashboardService {
           AND (${ids}::uuid[] IS NULL OR assigned_to_id = ANY(${ids}::uuid[]))
         GROUP BY status ORDER BY status`;
 
-      let revenueByMonth: { month: string; invoiced: string; collected: string }[] | null = null;
+      // Collections follow payment.read, as on the summary: a role that can read invoices but not
+      // payments sees what was invoiced, never what was received.
+      let revenueByMonth: { month: string; invoiced: string; collected: string | null }[] | null = null;
       if (this.scopes.has(ctx, 'invoice.read')) {
-        revenueByMonth = await tx.$queryRaw`
-          WITH series AS (
-            SELECT to_char(date_trunc('month', (now() AT TIME ZONE ${tz})) - (n || ' months')::interval, 'YYYY-MM') AS month
-            FROM generate_series(0, ${months - 1}) AS n
+        const rows = await tx.$queryRaw<{ month: string; invoiced: string; collected: string }[]>`
+          WITH bounds AS (
+            SELECT (date_trunc('month', now() AT TIME ZONE ${tz}) - make_interval(months => ${months - 1}::int))::date AS first_day
+          ),
+          series AS (
+            SELECT to_char(b.first_day + make_interval(months => n), 'YYYY-MM') AS month
+            FROM bounds b, generate_series(0, ${months - 1}::int) AS n
+          ),
+          invoiced AS (
+            SELECT to_char(t.invoice_date, 'YYYY-MM') AS month, SUM(t.grand_total) AS amount
+            FROM tax_invoices t, bounds b
+            WHERE t.organization_id = ${org}::uuid AND t.status = 'issued' AND t.invoice_date >= b.first_day
+            GROUP BY 1
+          ),
+          collected AS (
+            SELECT to_char(p.paid_on, 'YYYY-MM') AS month, SUM(p.amount) AS amount
+            FROM payments p, bounds b
+            WHERE p.organization_id = ${org}::uuid AND p.status = 'received' AND p.paid_on >= b.first_day
+            GROUP BY 1
           )
           SELECT s.month,
-                 COALESCE((SELECT SUM(grand_total) FROM tax_invoices t
-                           WHERE t.organization_id = ${org}::uuid AND t.status = 'issued'
-                             AND to_char(t.invoice_date, 'YYYY-MM') = s.month), 0)::numeric(14,2)::text AS invoiced,
-                 COALESCE((SELECT SUM(amount) FROM payments p
-                           WHERE p.organization_id = ${org}::uuid AND p.status = 'received'
-                             AND to_char(p.paid_on, 'YYYY-MM') = s.month), 0)::numeric(14,2)::text AS collected
-          FROM series s ORDER BY s.month`;
+                 COALESCE(i.amount, 0)::numeric(14,2)::text AS invoiced,
+                 COALESCE(c.amount, 0)::numeric(14,2)::text AS collected
+          FROM series s
+          LEFT JOIN invoiced i USING (month)
+          LEFT JOIN collected c USING (month)
+          ORDER BY s.month`;
+        const canSeePayments = this.scopes.has(ctx, 'payment.read');
+        revenueByMonth = rows.map((row) => ({ ...row, collected: canSeePayments ? row.collected : null }));
       }
       return { months, leadsByMonth, leadsBySource, leadsByStatus, revenueByMonth };
     });

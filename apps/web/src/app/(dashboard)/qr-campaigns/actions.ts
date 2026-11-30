@@ -55,7 +55,11 @@ export async function createCampaign(_previous: ActionState, form: FormData): Pr
   redirect(`/qr-campaigns/${id}`);
 }
 
-export async function updateCampaign(campaignId: string, _previous: ActionState, form: FormData): Promise<ActionState> {
+export async function updateCampaign(
+  campaignId: string,
+  _previous: ActionState,
+  form: FormData,
+): Promise<ActionState> {
   try {
     await api(`/qr-campaigns/${campaignId}`, { method: 'PATCH', body: campaignFields(form) });
   } catch (error) {
@@ -70,9 +74,16 @@ export async function setCampaignActive(campaignId: string, isActive: boolean): 
   refresh();
 }
 
-export async function addQrCode(campaignId: string, _previous: ActionState, form: FormData): Promise<ActionState> {
+export async function addQrCode(
+  campaignId: string,
+  _previous: ActionState,
+  form: FormData,
+): Promise<ActionState> {
   try {
-    await api(`/qr-campaigns/${campaignId}/codes`, { method: 'POST', body: { ...codeFields(form), isActive: true } });
+    await api(`/qr-campaigns/${campaignId}/codes`, {
+      method: 'POST',
+      body: { ...codeFields(form), isActive: true },
+    });
   } catch (error) {
     return toActionState(error);
   }

@@ -53,6 +53,8 @@ enum DocumentSeries {
   proforma_invoice
   tax_invoice
   receipt
+  credit_note
+  debit_note
 }
 
 enum LeadStatus {
@@ -194,6 +196,46 @@ enum InvoicePaymentStatus {
   paid
 }
 
+enum GstNoteType {
+  credit
+  debit
+}
+
+enum GstNoteStatus {
+  issued
+  cancelled
+}
+
+/// Why a credit or debit note was raised (GST section 34).
+enum GstNoteReason {
+  goods_returned
+  price_reduction
+  discount_after_sale
+  deficiency_in_service
+  price_increase
+  additional_quantity
+  correction
+  other
+}
+
+enum StoredFilePurpose {
+  product_image
+  product_document
+  company_logo
+}
+
+enum ProductFileKind {
+  image
+  document
+}
+
+enum AttributeType {
+  text
+  number
+  select
+  boolean
+}
+
 enum PaymentMethod {
   bank_transfer
   upi
@@ -232,11 +274,23 @@ enum WhatsappMessageType {
   template
   document
   image
+  audio
+  video
+  sticker
+  location
+  contacts
+  /// Button or list replies (including quick replies on templates).
+  interactive
+  reaction
   other
 }
 
 enum WhatsappMessageStatus {
   received
+  /// Being handed to Meta right now.
+  pending
+  /// Meta was temporarily unavailable; an automatic retry is scheduled.
+  queued
   sent
   delivered
   read
@@ -258,11 +312,22 @@ enum ConsentSource {
   inbound_message
   manual
   import
+  /// The recipient marked an e-mail as spam (Amazon SES complaint).
+  email_complaint
+}
+
+enum MessageChannel {
+  whatsapp
+  email
 }
 
 enum EmailStatus {
+  /// Being handed to Amazon SES right now.
+  sending
   sent
   failed
+  /// SES is still trying (the receiving server deferred it).
+  delayed
   delivered
   bounced
   complained
@@ -316,6 +381,14 @@ model Organization {
   emailLogs             EmailLog[]
   membershipRoles       MembershipRole[]
   rolePermissions       RolePermission[]
+  productAttributes     ProductAttributeDefinition[]
+  storedFiles           StoredFile[]
+  productFiles          ProductFile[]
+  gstNotes              GstNote[]
+  gstNoteItems          GstNoteItem[]
+  emailEvents           EmailEvent[]
+  paymentReminders      PaymentReminder[]
+  productPriceRules     ProductPriceRule[]
 
   @@map("organizations")
 }
@@ -364,6 +437,11 @@ model User {
   whatsappConversations WhatsappConversation[]
   emailsSent            EmailLog[]
   consentsRecorded      ContactConsent[]
+  filesUploaded         StoredFile[]           @relation("FileUploader")
+  gstNotesIssued        GstNote[]              @relation("NoteIssuer")
+  gstNotesCancelled     GstNote[]              @relation("NoteCanceller")
+  paymentReminders      PaymentReminder[]
+  priceRulesCreated     ProductPriceRule[]
 
   @@map("users")
 }
@@ -377,6 +455,13 @@ model Membership {
   /// The member's manager in this organisation (team scope = direct and indirect reports).
   managerUserId  String?          @map("manager_user_id") @db.Uuid
   status         MembershipStatus @default(active)
+  /// Staff profile in this organisation (unique employee ID per organisation when given).
+  employeeId     String?          @map("employee_id") @db.VarChar(40)
+  designation    String?          @db.VarChar(100)
+  department     String?          @db.VarChar(100)
+  /// Regions or cities the person covers, e.g. "Pune, Nashik".
+  territory      String?          @db.VarChar(200)
+  joiningDate    DateTime?        @map("joining_date") @db.Date
   createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -386,6 +471,7 @@ model Membership {
   roles        MembershipRole[]
 
   @@unique([organizationId, userId])
+  @@unique([organizationId, employeeId])
   @@index([organizationId, managerUserId])
   @@index([userId])
   @@map("memberships")
@@ -481,6 +567,14 @@ model CompanySettings {
   proformaPrefix        String   @default("PI") @map("proforma_prefix") @db.VarChar(10)
   invoicePrefix         String   @default("INV") @map("invoice_prefix") @db.VarChar(10)
   receiptPrefix         String   @default("RCT") @map("receipt_prefix") @db.VarChar(10)
+  creditNotePrefix      String   @default("CN") @map("credit_note_prefix") @db.VarChar(10)
+  debitNotePrefix       String   @default("DN") @map("debit_note_prefix") @db.VarChar(10)
+  /// Logo printed on quotations and invoices (PNG or JPEG).
+  logoFileId            String?  @unique @map("logo_file_id") @db.Uuid
+  /// Accent colour of printed documents, "#RRGGBB".
+  brandColor            String   @default("#1D4ED8") @map("brand_color") @db.VarChar(7)
+  /// Printed under "Authorised signatory" on documents.
+  signatoryName         String?  @map("signatory_name") @db.VarChar(120)
   /// First month of the financial year (4 = April for India).
   fyStartMonth          Int      @default(4) @map("fy_start_month") @db.SmallInt
   quotationValidityDays Int      @default(30) @map("quotation_validity_days") @db.SmallInt
@@ -494,6 +588,7 @@ model CompanySettings {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   updatedBy    User?        @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+  logoFile     StoredFile?  @relation("CompanyLogo", fields: [logoFileId], references: [id], onDelete: SetNull)
 
   @@map("company_settings")
 }
@@ -734,6 +829,8 @@ model LeadTransfer {
   toUserId        String   @map("to_user_id") @db.Uuid
   transferredById String   @map("transferred_by_id") @db.Uuid
   reason          String   @db.VarChar(1000)
+  /// Optional extra notes for the record (the reason is mandatory).
+  remarks         String?  @db.VarChar(1000)
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   organization  Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -815,6 +912,8 @@ model Customer {
   stateCode      String?      @map("state_code") @db.VarChar(2)
   country        String       @default("IN") @db.VarChar(2)
   notes          String?      @db.VarChar(2000)
+  /// Inactive customers stay on record but cannot start new quotations or invoices.
+  isActive       Boolean      @default(true) @map("is_active")
   createdById    String?      @map("created_by_id") @db.Uuid
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -832,6 +931,8 @@ model Customer {
   payments              Payment[]
   whatsappConversations WhatsappConversation[]
   consents              ContactConsent[]
+  gstNotes              GstNote[]
+  priceRules            ProductPriceRule[]
 
   @@unique([organizationId, customerNumber])
   @@index([organizationId, mobileE164])
@@ -894,46 +995,96 @@ model ProductCategory {
   parent       ProductCategory?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
   children     ProductCategory[] @relation("CategoryTree")
   products     Product[]
+  priceRules  ProductPriceRule[]
 
   @@index([organizationId, parentId])
   @@map("product_categories")
 }
 
 model Product {
-  id             String    @id @default(uuid(7)) @db.Uuid
-  organizationId String    @map("organization_id") @db.Uuid
-  categoryId     String?   @map("category_id") @db.Uuid
-  sku            String    @db.VarChar(60)
-  name           String    @db.VarChar(200)
-  description    String?   @db.VarChar(5000)
-  unit           String    @default("nos") @db.VarChar(20)
-  sellingPrice   Decimal   @map("selling_price") @db.Decimal(14, 2)
+  id               String    @id @default(uuid(7)) @db.Uuid
+  organizationId   String    @map("organization_id") @db.Uuid
+  categoryId       String?   @map("category_id") @db.Uuid
+  sku              String    @db.VarChar(60)
+  /// Model or manufacturer code, optional and unique when set.
+  productCode      String?   @map("product_code") @db.VarChar(60)
+  name             String    @db.VarChar(200)
+  description      String?   @db.VarChar(5000)
+  /// GST Unique Quantity Code (NOS, PCS, KGS, SET ...).
+  unit             String    @default("NOS") @db.VarChar(20)
+  /// Values of the organisation's custom attributes, keyed by attribute key.
+  customAttributes Json      @default("{}") @map("custom_attributes")
+  sellingPrice     Decimal   @map("selling_price") @db.Decimal(14, 2)
   /// Visible only with the product.cost.read permission.
-  purchasePrice  Decimal?  @map("purchase_price") @db.Decimal(14, 2)
-  gstRate        Decimal   @map("gst_rate") @db.Decimal(5, 2)
-  cessRate       Decimal   @default(0) @map("cess_rate") @db.Decimal(5, 2)
-  hsnCode        String?   @map("hsn_code") @db.VarChar(8)
-  stockQuantity  Decimal?  @map("stock_quantity") @db.Decimal(12, 3)
-  isActive       Boolean   @default(true) @map("is_active")
-  createdById    String?   @map("created_by_id") @db.Uuid
-  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(6)
+  purchasePrice    Decimal?  @map("purchase_price") @db.Decimal(14, 2)
+  /// Price guard rails: lines below the minimum (or above the maximum) need discount approval.
+  minSellingPrice Decimal? @map("min_selling_price") @db.Decimal(14, 2)
+  maxSellingPrice Decimal? @map("max_selling_price") @db.Decimal(14, 2)
+  gstRate          Decimal   @map("gst_rate") @db.Decimal(5, 2)
+  cessRate         Decimal   @default(0) @map("cess_rate") @db.Decimal(5, 2)
+  hsnCode          String?   @map("hsn_code") @db.VarChar(8)
+  stockQuantity    Decimal?  @map("stock_quantity") @db.Decimal(12, 3)
+  isActive         Boolean   @default(true) @map("is_active")
+  createdById      String?   @map("created_by_id") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt        DateTime? @map("deleted_at") @db.Timestamptz(6)
 
   organization   Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   category       ProductCategory?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   createdBy      User?                  @relation(fields: [createdById], references: [id], onDelete: SetNull)
   specifications ProductSpecification[]
+  files          ProductFile[]
   qrCodes        QrCode[]
   leads          Lead[]
   quotationItems QuotationItem[]
   proformaItems  ProformaInvoiceItem[]
   invoiceItems   TaxInvoiceItem[]
+  priceRules     ProductPriceRule[]
 
   @@unique([organizationId, sku])
+  @@unique([organizationId, productCode])
   @@index([organizationId, categoryId])
   @@index([organizationId, name])
   @@map("products")
+}
+
+/// Pricing rules on top of a product's list price: a special price or a discount for a customer, a
+/// customer type, a category, a quantity band or a dated promotion. The lowest applicable price wins;
+/// discounts do not stack. Issued documents keep the price they were saved with.
+model ProductPriceRule {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  organizationId  String        @map("organization_id") @db.Uuid
+  name            String        @db.VarChar(120)
+  /// Scope: one product, or every product in a category (and its subcategories), or all products.
+  productId       String?       @map("product_id") @db.Uuid
+  categoryId      String?       @map("category_id") @db.Uuid
+  /// Who: one customer, or a customer type, or everyone.
+  customerId      String?       @map("customer_id") @db.Uuid
+  customerType    CustomerType? @map("customer_type")
+  minQuantity     Decimal       @default(1) @map("min_quantity") @db.Decimal(12, 3)
+  maxQuantity     Decimal?      @map("max_quantity") @db.Decimal(12, 3)
+  /// Exactly one of price (fixed unit price) and discountPercent (off the list price).
+  price           Decimal?      @db.Decimal(14, 2)
+  discountPercent Decimal?      @map("discount_percent") @db.Decimal(5, 2)
+  isPromotion     Boolean       @default(false) @map("is_promotion")
+  startsOn        DateTime?     @map("starts_on") @db.Date
+  endsOn          DateTime?     @map("ends_on") @db.Date
+  isActive        Boolean       @default(true) @map("is_active")
+  createdById     String?       @map("created_by_id") @db.Uuid
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product      Product?         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  category     ProductCategory? @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  customer     Customer?        @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  createdBy    User?            @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, productId])
+  @@index([organizationId, categoryId])
+  @@index([organizationId, customerId])
+  @@map("product_price_rules")
 }
 
 model ProductSpecification {
@@ -953,6 +1104,74 @@ model ProductSpecification {
   @@unique([productId, attribute])
   @@index([organizationId, productId])
   @@map("product_specifications")
+}
+
+/// Organisation-defined product fields (e.g. "Warranty", "Colour"); values live in products.custom_attributes.
+model ProductAttributeDefinition {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organizationId String        @map("organization_id") @db.Uuid
+  /// Stable key used in products.custom_attributes ("warranty_months").
+  key            String        @db.VarChar(40)
+  label          String        @db.VarChar(80)
+  type           AttributeType
+  /// Allowed values when type = select.
+  options        String[]      @default([])
+  unit           String?       @db.VarChar(30)
+  isRequired     Boolean       @default(false) @map("is_required")
+  sortOrder      Int           @default(0) @map("sort_order")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, key])
+  @@map("product_attribute_definitions")
+}
+
+/// Uploaded files. Stored in PostgreSQL (row-level security applies); see DATABASE.md for the S3 path.
+model StoredFile {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  organizationId String            @map("organization_id") @db.Uuid
+  purpose        StoredFilePurpose
+  fileName       String            @map("file_name") @db.VarChar(200)
+  /// Detected from the file's content, never taken from the upload.
+  contentType    String            @map("content_type") @db.VarChar(100)
+  byteSize       Int               @map("byte_size")
+  sha256         String            @db.VarChar(64)
+  /// The bytes, when files are kept in PostgreSQL (local development, or no bucket configured).
+  content        Bytes?
+  /// S3 object key, when files are kept in the FILES_BUCKET bucket (AWS). Exactly one of the two is set.
+  storageKey     String?           @map("storage_key") @db.VarChar(300)
+  createdById    String?           @map("created_by_id") @db.Uuid
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User?            @relation("FileUploader", fields: [createdById], references: [id], onDelete: SetNull)
+  productFile  ProductFile?
+  logoOf       CompanySettings? @relation("CompanyLogo")
+
+  @@index([organizationId, purpose])
+  @@map("stored_files")
+}
+
+/// Images and PDF documents (brochures, manuals, certificates) attached to a product.
+model ProductFile {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  organizationId String          @map("organization_id") @db.Uuid
+  productId      String          @map("product_id") @db.Uuid
+  fileId         String          @unique @map("file_id") @db.Uuid
+  kind           ProductFileKind
+  title          String?         @db.VarChar(200)
+  /// Images: the first one is the main image.
+  sortOrder      Int             @default(0) @map("sort_order")
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product      Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  file         StoredFile   @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, productId, kind])
+  @@map("product_files")
 }
 
 // ─────────────────── 4. Quotations, proforma, tax invoices and payments ───────────────────
@@ -1166,6 +1385,10 @@ model TaxInvoice {
   grandTotal           Decimal              @map("grand_total") @db.Decimal(14, 2)
   amountInWords        String?              @map("amount_in_words") @db.VarChar(300)
   amountPaid           Decimal              @default(0) @map("amount_paid") @db.Decimal(14, 2)
+  /// Sum of issued credit notes (reduces what the customer owes).
+  creditTotal          Decimal              @default(0) @map("credit_total") @db.Decimal(14, 2)
+  /// Sum of issued debit notes (increases what the customer owes).
+  debitTotal           Decimal              @default(0) @map("debit_total") @db.Decimal(14, 2)
   paymentStatus        InvoicePaymentStatus @default(unpaid) @map("payment_status")
   terms                String?              @db.VarChar(5000)
   notes                String?              @db.VarChar(2000)
@@ -1180,15 +1403,17 @@ model TaxInvoice {
   createdAt            DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  quotation       Quotation?       @relation(fields: [quotationId], references: [id], onDelete: SetNull)
-  proformaInvoice ProformaInvoice? @relation(fields: [proformaInvoiceId], references: [id], onDelete: SetNull)
-  customer        Customer         @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  createdBy       User?            @relation("InvoiceCreator", fields: [createdById], references: [id], onDelete: SetNull)
-  issuedBy        User?            @relation("InvoiceIssuer", fields: [issuedById], references: [id], onDelete: SetNull)
-  cancelledBy     User?            @relation("InvoiceCanceller", fields: [cancelledById], references: [id], onDelete: SetNull)
+  organization    Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  quotation       Quotation?        @relation(fields: [quotationId], references: [id], onDelete: SetNull)
+  proformaInvoice ProformaInvoice?  @relation(fields: [proformaInvoiceId], references: [id], onDelete: SetNull)
+  customer        Customer          @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  createdBy       User?             @relation("InvoiceCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  issuedBy        User?             @relation("InvoiceIssuer", fields: [issuedById], references: [id], onDelete: SetNull)
+  cancelledBy     User?             @relation("InvoiceCanceller", fields: [cancelledById], references: [id], onDelete: SetNull)
   items           TaxInvoiceItem[]
   payments        Payment[]
+  gstNotes        GstNote[]
+  reminders       PaymentReminder[]
 
   @@unique([organizationId, invoiceNumber])
   @@index([organizationId, status, invoiceDate])
@@ -1221,13 +1446,91 @@ model TaxInvoiceItem {
   cess           Decimal      @db.Decimal(14, 2)
   lineTotal      Decimal      @map("line_total") @db.Decimal(14, 2)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  taxInvoice   TaxInvoice   @relation(fields: [taxInvoiceId], references: [id], onDelete: Cascade)
-  product      Product?     @relation(fields: [productId], references: [id], onDelete: SetNull)
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  taxInvoice   TaxInvoice    @relation(fields: [taxInvoiceId], references: [id], onDelete: Cascade)
+  product      Product?      @relation(fields: [productId], references: [id], onDelete: SetNull)
+  noteItems    GstNoteItem[]
 
   @@unique([taxInvoiceId, lineNo])
   @@index([organizationId])
   @@map("tax_invoice_items")
+}
+
+/// GST credit note (reduces) or debit note (increases) against one issued tax invoice. Issued on
+/// creation with a gapless number per financial year and series; immutable except cancellation.
+model GstNote {
+  id                 String        @id @default(uuid(7)) @db.Uuid
+  organizationId     String        @map("organization_id") @db.Uuid
+  noteType           GstNoteType   @map("note_type")
+  noteNumber         String        @map("note_number") @db.VarChar(40)
+  financialYear      String        @map("financial_year") @db.VarChar(9)
+  taxInvoiceId       String        @map("tax_invoice_id") @db.Uuid
+  customerId         String        @map("customer_id") @db.Uuid
+  status             GstNoteStatus @default(issued)
+  noteDate           DateTime      @map("note_date") @db.Date
+  reason             GstNoteReason
+  reasonText         String?       @map("reason_text") @db.VarChar(1000)
+  placeOfSupplyState String        @map("place_of_supply_state") @db.VarChar(2)
+  supplyType         SupplyType    @map("supply_type")
+  sellerSnapshot     Json          @map("seller_snapshot")
+  billToSnapshot     Json          @map("bill_to_snapshot")
+  taxableTotal       Decimal       @map("taxable_total") @db.Decimal(14, 2)
+  cgstTotal          Decimal       @map("cgst_total") @db.Decimal(14, 2)
+  sgstTotal          Decimal       @map("sgst_total") @db.Decimal(14, 2)
+  igstTotal          Decimal       @map("igst_total") @db.Decimal(14, 2)
+  cessTotal          Decimal       @map("cess_total") @db.Decimal(14, 2)
+  roundOff           Decimal       @map("round_off") @db.Decimal(14, 2)
+  grandTotal         Decimal       @map("grand_total") @db.Decimal(14, 2)
+  amountInWords      String        @map("amount_in_words") @db.VarChar(300)
+  issuedById         String?       @map("issued_by_id") @db.Uuid
+  cancelledById      String?       @map("cancelled_by_id") @db.Uuid
+  cancelledAt        DateTime?     @map("cancelled_at") @db.Timestamptz(6)
+  cancelReason       String?       @map("cancel_reason") @db.VarChar(1000)
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  taxInvoice   TaxInvoice    @relation(fields: [taxInvoiceId], references: [id], onDelete: Restrict)
+  customer     Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  issuedBy     User?         @relation("NoteIssuer", fields: [issuedById], references: [id], onDelete: SetNull)
+  cancelledBy  User?         @relation("NoteCanceller", fields: [cancelledById], references: [id], onDelete: SetNull)
+  items        GstNoteItem[]
+
+  @@unique([organizationId, noteType, noteNumber])
+  @@index([organizationId, taxInvoiceId])
+  @@index([organizationId, noteType, noteDate])
+  @@map("gst_notes")
+}
+
+model GstNoteItem {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  organizationId   String   @map("organization_id") @db.Uuid
+  gstNoteId        String   @map("gst_note_id") @db.Uuid
+  /// The invoice line this adjusts; HSN, unit and rates are taken from it.
+  taxInvoiceItemId String   @map("tax_invoice_item_id") @db.Uuid
+  lineNo           Int      @map("line_no") @db.SmallInt
+  description      String   @db.VarChar(500)
+  hsnCode          String?  @map("hsn_code") @db.VarChar(8)
+  unit             String   @db.VarChar(20)
+  /// Returned or additional quantity; empty for value-only adjustments.
+  quantity         Decimal? @db.Decimal(12, 3)
+  taxableValue     Decimal  @map("taxable_value") @db.Decimal(14, 2)
+  gstRate          Decimal  @map("gst_rate") @db.Decimal(5, 2)
+  cessRate         Decimal  @map("cess_rate") @db.Decimal(5, 2)
+  cgst             Decimal  @db.Decimal(14, 2)
+  sgst             Decimal  @db.Decimal(14, 2)
+  igst             Decimal  @db.Decimal(14, 2)
+  cess             Decimal  @db.Decimal(14, 2)
+  lineTotal        Decimal  @map("line_total") @db.Decimal(14, 2)
+
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  gstNote        GstNote        @relation(fields: [gstNoteId], references: [id], onDelete: Restrict)
+  taxInvoiceItem TaxInvoiceItem @relation(fields: [taxInvoiceItemId], references: [id], onDelete: Restrict)
+
+  @@unique([gstNoteId, lineNo])
+  @@index([organizationId])
+  @@index([taxInvoiceItemId])
+  @@map("gst_note_items")
 }
 
 model Payment {
@@ -1325,6 +1628,8 @@ model WhatsappConversation {
   /// Start of the 24-hour customer-service window.
   lastInboundAt     DateTime? @map("last_inbound_at") @db.Timestamptz(6)
   lastMessageAt     DateTime? @map("last_message_at") @db.Timestamptz(6)
+  /// Inbound messages not yet opened in the inbox.
+  unreadCount       Int       @default(0) @map("unread_count")
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -1337,6 +1642,7 @@ model WhatsappConversation {
 
   @@unique([whatsappAccountId, contactWaId])
   @@index([organizationId, lastMessageAt])
+  @@index([organizationId, assignedToId])
   @@map("whatsapp_conversations")
 }
 
@@ -1348,19 +1654,30 @@ model WhatsappMessage {
   wamid          String?               @unique @db.VarChar(128)
   direction      MessageDirection
   type           WhatsappMessageType
+  /// What the message says (text, template and parameters, document reference, media details).
   content        Json
+  /// Outbound only: the exact request sent to Meta, kept so automatic retries resend the same message.
+  payload        Json?
   status         WhatsappMessageStatus
   errorCode      String?               @map("error_code") @db.VarChar(20)
   errorMessage   String?               @map("error_message") @db.VarChar(500)
   sentById       String?               @map("sent_by_id") @db.Uuid
   statusAt       DateTime?             @map("status_at") @db.Timestamptz(6)
+  deliveredAt    DateTime?             @map("delivered_at") @db.Timestamptz(6)
+  readAt         DateTime?             @map("read_at") @db.Timestamptz(6)
+  /// Number of times the message was handed to Meta.
+  attempts       Int                   @default(0)
+  /// When status is "queued": the next automatic retry.
+  nextAttemptAt  DateTime?             @map("next_attempt_at") @db.Timestamptz(6)
   createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  conversation WhatsappConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  sentBy       User?                @relation(fields: [sentById], references: [id], onDelete: SetNull)
+  organization     Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  conversation     WhatsappConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sentBy           User?                @relation(fields: [sentById], references: [id], onDelete: SetNull)
+  paymentReminders PaymentReminder[]
 
   @@index([organizationId, conversationId, createdAt])
+  @@index([organizationId, createdAt])
   @@map("whatsapp_messages")
 }
 
@@ -1392,6 +1709,8 @@ model ContactConsent {
   channel        ConsentChannel
   status         ConsentStatus
   source         ConsentSource
+  /// How the consent was given (e.g. "Agreed on a phone call"), for manual records.
+  note           String?        @db.VarChar(300)
   recordedById   String?        @map("recorded_by_id") @db.Uuid
   recordedAt     DateTime       @default(now()) @map("recorded_at") @db.Timestamptz(6)
 
@@ -1416,13 +1735,62 @@ model EmailLog {
   providerMessageId String?     @unique @map("provider_message_id") @db.VarChar(200)
   status            EmailStatus
   error             String?     @db.VarChar(1000)
+  /// Latest delivery event reported by SES (bounce reason, delay reason, SMTP response).
+  statusDetail      String?     @map("status_detail") @db.VarChar(1000)
+  statusAt          DateTime?   @map("status_at") @db.Timestamptz(6)
   sentById          String?     @map("sent_by_id") @db.Uuid
   createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  sentBy       User?        @relation(fields: [sentById], references: [id], onDelete: SetNull)
+  organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sentBy           User?             @relation(fields: [sentById], references: [id], onDelete: SetNull)
+  events           EmailEvent[]
+  paymentReminders PaymentReminder[]
 
   @@index([organizationId, createdAt])
   @@index([organizationId, entityType, entityId])
   @@map("email_logs")
+}
+
+/// Delivery events published by Amazon SES (through SNS), stored once per SNS message.
+model EmailEvent {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  emailLogId      String   @map("email_log_id") @db.Uuid
+  /// SES event type: send, delivery, bounce, complaint, reject, delivery_delay, rendering_failure.
+  eventType       String   @map("event_type") @db.VarChar(30)
+  recipients      String[] @default([])
+  detail          Json?
+  occurredAt      DateTime @map("occurred_at") @db.Timestamptz(6)
+  /// SNS MessageId (idempotency key).
+  providerEventId String   @unique @map("provider_event_id") @db.VarChar(200)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  emailLog     EmailLog     @relation(fields: [emailLogId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, emailLogId, occurredAt])
+  @@map("email_events")
+}
+
+/// A payment reminder for a tax invoice, sent by e-mail or WhatsApp.
+model PaymentReminder {
+  id                String         @id @default(uuid(7)) @db.Uuid
+  organizationId    String         @map("organization_id") @db.Uuid
+  taxInvoiceId      String         @map("tax_invoice_id") @db.Uuid
+  channel           MessageChannel
+  /// Balance due when the reminder was sent.
+  balanceDue        Decimal        @map("balance_due") @db.Decimal(14, 2)
+  emailLogId        String?        @map("email_log_id") @db.Uuid
+  whatsappMessageId String?        @map("whatsapp_message_id") @db.Uuid
+  sentById          String?        @map("sent_by_id") @db.Uuid
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  taxInvoice      TaxInvoice       @relation(fields: [taxInvoiceId], references: [id], onDelete: Restrict)
+  emailLog        EmailLog?        @relation(fields: [emailLogId], references: [id], onDelete: SetNull)
+  whatsappMessage WhatsappMessage? @relation(fields: [whatsappMessageId], references: [id], onDelete: SetNull)
+  sentBy          User?            @relation(fields: [sentById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, taxInvoiceId, createdAt])
+  @@map("payment_reminders")
 }

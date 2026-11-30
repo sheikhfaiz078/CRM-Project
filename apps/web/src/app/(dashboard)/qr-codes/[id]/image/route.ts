@@ -9,12 +9,16 @@ export async function GET(request: NextRequest, context: RouteContext<'/qr-codes
   const size = params.get('size') ?? (format === 'png' ? '1024' : '512');
   const response = await apiResponse(`/qr-codes/${id}/image`, { query: { format, size } });
   if (!response.ok) {
-    return new Response('QR code not found', { status: response.status, headers: { 'Content-Type': 'text/plain' } });
+    return new Response('QR code not found', {
+      status: response.status,
+      headers: { 'Content-Type': 'text/plain' },
+    });
   }
   const label = (params.get('name') ?? 'qr-code').replace(/[^\w-]+/g, '-').slice(0, 60);
   return new Response(response.body, {
     headers: {
-      'Content-Type': response.headers.get('content-type') ?? (format === 'png' ? 'image/png' : 'image/svg+xml'),
+      'Content-Type':
+        response.headers.get('content-type') ?? (format === 'png' ? 'image/png' : 'image/svg+xml'),
       'Content-Disposition': `${params.get('download') === '1' ? 'attachment' : 'inline'}; filename="${label}.${format}"`,
       'Cache-Control': 'private, max-age=300',
     },

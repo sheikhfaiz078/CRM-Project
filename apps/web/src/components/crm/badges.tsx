@@ -23,7 +23,10 @@ export function PriorityBadge({ priority }: { priority: Priority }) {
   return (
     <Badge
       variant="outline"
-      className={cn(priority === 'urgent' && 'border-destructive/40 text-destructive', priority === 'high' && 'border-warning')}
+      className={cn(
+        priority === 'urgent' && 'border-destructive/40 text-destructive',
+        priority === 'high' && 'border-warning',
+      )}
     >
       {PRIORITY_LABELS[priority]}
     </Badge>

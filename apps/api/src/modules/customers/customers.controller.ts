@@ -1,9 +1,12 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import { ApiOperation, ApiProduces, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { z } from 'zod';
 import type { AuthContext } from '../../common/request-context';
 import { idParam } from '../../common/schemas';
+import { forbidden } from '../../common/errors';
 import { Ctx, RequirePermission } from '../access/access.decorators';
+import { importCustomersBody } from './customer-import';
 import {
   addressBody,
   contactBody,
@@ -30,6 +33,48 @@ export class CustomersController {
     @Query({ schema: listCustomersQuery }) query: z.infer<typeof listCustomersQuery>,
   ) {
     return this.customers.list(ctx, query);
+  }
+
+  @Get('export')
+  @RequirePermission('customer.export')
+  @ApiProduces('text/csv')
+  @ApiOperation({
+    summary: 'Export customers as CSV',
+    description:
+      'Same filters as the list (paging ignored); up to 10,000 rows. Needs customer.read too. Audited.',
+  })
+  async export(
+    @Ctx() ctx: AuthContext,
+    @Query({ schema: listCustomersQuery }) query: z.infer<typeof listCustomersQuery>,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    if (!ctx.permissions.has('customer.read')) {
+      throw forbidden('Requires the customer.read permission');
+    }
+    const csv = await this.customers.export(ctx, query);
+    res
+      .type('text/csv; charset=utf-8')
+      .setHeader(
+        'Content-Disposition',
+        `attachment; filename="customers-${new Date().toISOString().slice(0, 10)}.csv"`,
+      );
+    return csv;
+  }
+
+  @Post('import')
+  @RequirePermission('customer.create')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Import customers from CSV (preview first)',
+    description:
+      'mode=preview validates every row and saves nothing; mode=import saves the valid rows in one transaction. ' +
+      'Rows that duplicate an existing customer (mobile, e-mail or GSTIN) or another row are never imported.',
+  })
+  importCsv(
+    @Ctx() ctx: AuthContext,
+    @Body({ schema: importCustomersBody }) body: z.infer<typeof importCustomersBody>,
+  ) {
+    return this.customers.importCsv(ctx, body);
   }
 
   @Post()
@@ -71,6 +116,22 @@ export class CustomersController {
   @ApiOperation({ summary: 'Delete a customer (blocked while invoices are unpaid)' })
   async remove(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: IdParam): Promise<void> {
     await this.customers.remove(ctx, params.id);
+  }
+
+  @Post(':id/deactivate')
+  @RequirePermission('customer.update')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Deactivate a customer: kept on record, no new quotations or invoices' })
+  deactivate(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: IdParam) {
+    return this.customers.setActive(ctx, params.id, false);
+  }
+
+  @Post(':id/activate')
+  @RequirePermission('customer.update')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Reactivate a customer' })
+  activate(@Ctx() ctx: AuthContext, @Param({ schema: idParam }) params: IdParam) {
+    return this.customers.setActive(ctx, params.id, true);
   }
 
   @Get(':id/timeline')

@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-cognito-identity-provider": "^3.1178.0",
+    "@aws-sdk/client-s3": "^3.1179.0",
     "@aws-sdk/client-sesv2": "^3.1178.0",
     "@crm/db": "workspace:*",
     "@nestjs/common": "^12.6.3",
@@ -30,6 +31,7 @@
     "jose": "^6.2.18",
     "libphonenumber-js": "^1.13.17",
     "nestjs-pino": "^5.3.2",
+    "pdfmake": "0.3.15",
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",
     "qrcode": "^1.5.4",

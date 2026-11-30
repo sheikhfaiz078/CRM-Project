@@ -39,8 +39,16 @@ export function setupApp(app: INestApplication, env: Env): void {
   // Read the client IP from X-Forwarded-For only when the request comes through a trusted proxy
   // (the web server or load balancer), so rate limits apply per visitor, not per web server.
   const express = app.getHttpAdapter().getInstance() as { set?: (key: string, value: unknown) => void };
-  express.set?.('trust proxy', env.TRUST_PROXY.split(',').map((value) => value.trim()));
+  express.set?.(
+    'trust proxy',
+    env.TRUST_PROXY.split(',').map((value) => value.trim()),
+  );
   app.setGlobalPrefix(API_PREFIX);
+  // Amazon SNS posts its JSON notifications as text/plain (SES delivery events webhook).
+  (app as INestApplication & { useBodyParser?: (type: string, options?: object) => unknown }).useBodyParser?.(
+    'text',
+    { type: 'text/plain', limit: '256kb' },
+  );
   app.use(
     helmet({
       // Swagger UI needs inline styles/scripts; the API itself only serves JSON.

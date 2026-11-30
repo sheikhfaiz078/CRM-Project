@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Injectable, Param, Patch, Post, Query 
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Prisma } from '@crm/db';
 import { z } from 'zod';
-import { dayRange } from '../../common/dates';
+import { dayRange, displayDateTime } from '../../common/dates';
 import { forbidden, notFound, unprocessable } from '../../common/errors';
 import { pageArgs, pagination, sortParam, toOrderBy, toPage } from '../../common/pagination';
 import type { AuthContext } from '../../common/request-context';
@@ -171,7 +171,7 @@ export class FollowUpsService {
           ctx,
           body.leadId,
           'follow_up',
-          `Follow-up scheduled for ${body.dueAt} (${body.channel})`,
+          `Follow-up scheduled for ${displayDateTime(followUp.dueAt, ctx.timezone)} (${body.channel})`,
           { followUpId: followUp.id },
         );
         await this.refreshLeadSchedule(tx, body.leadId);
@@ -288,7 +288,7 @@ export class FollowUpsService {
           ctx,
           before.leadId,
           'follow_up',
-          `Follow-up moved to ${body.dueAt}${body.reason ? `: ${body.reason}` : ''}`,
+          `Follow-up moved to ${displayDateTime(after.dueAt, ctx.timezone)}${body.reason ? `: ${body.reason}` : ''}`,
           { followUpId: id },
         );
         await this.refreshLeadSchedule(tx, before.leadId);

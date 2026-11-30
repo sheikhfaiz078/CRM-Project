@@ -35,8 +35,13 @@ export class AuthController {
   @Public()
   @ApiOperation({ summary: 'Public sign-in settings for the web app (no secrets)' })
   config() {
+    // Names of settings that are not set (never their values), so the sign-in page can say what to fix.
+    const missing = (
+      ['COGNITO_REGION', 'COGNITO_USER_POOL_ID', 'COGNITO_CLIENT_ID', 'COGNITO_DOMAIN'] as const
+    ).filter((key) => !this.env[key]);
     return {
       configured: isAuthConfigured(this.env) && Boolean(this.env.COGNITO_DOMAIN),
+      missing,
       region: this.env.COGNITO_REGION,
       userPoolId: this.env.COGNITO_USER_POOL_ID ?? null,
       clientId: this.env.COGNITO_CLIENT_ID ?? null,
@@ -118,7 +123,8 @@ export class AuthController {
   @Member()
   @ApiOperation({
     summary: 'The current organisation and your effective permissions in it',
-    description: 'Used by the web app to show only the actions you may take. The API still checks every request.',
+    description:
+      'Used by the web app to show only the actions you may take. The API still checks every request.',
   })
   async session(@Ctx() ctx: AuthContext) {
     const organization = await this.system.client.organization.findUniqueOrThrow({

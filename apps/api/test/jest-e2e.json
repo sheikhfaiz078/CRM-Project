@@ -4,7 +4,13 @@
   "testEnvironment": "node",
   "testRegex": ".e2e-spec.ts$",
   "transform": {
-    "^.+\\.(t|j)s$": ["ts-jest", { "tsconfig": "tsconfig.json" }]
+    "^.+\\.(t|j)s$": [
+      "ts-jest",
+      {
+        "tsconfig": "tsconfig.json"
+      }
+    ]
   },
-  "setupFiles": ["<rootDir>/load-test-env.js"]
+  "setupFiles": ["<rootDir>/load-test-env.js"],
+  "testTimeout": 30000
 }

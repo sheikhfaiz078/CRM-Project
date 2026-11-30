@@ -57,7 +57,11 @@ export async function changeLeadStatus(leadId: string, _previous: ActionState, f
     () =>
       api(`/leads/${leadId}/status`, {
         method: 'POST',
-        body: { status: field(form, 'status'), lostReason: field(form, 'lostReason'), note: field(form, 'note') },
+        body: {
+          status: field(form, 'status'),
+          lostReason: field(form, 'lostReason'),
+          note: field(form, 'note'),
+        },
       }),
     'Status updated',
   );
@@ -93,11 +97,39 @@ export async function transferLead(leadId: string, _previous: ActionState, form:
         body: {
           toUserId: choice(form, 'toUserId'),
           reason: field(form, 'reason'),
+          remarks: field(form, 'remarks'),
           transferFollowUps: checkbox(form, 'transferFollowUps'),
         },
       }),
     'Lead transferred; the new executive has been notified',
   );
+}
+
+/** Transfers the selected leads together (all or nothing); the API lists any lead that blocks it. */
+export async function bulkTransferLeads(_previous: ActionState, form: FormData): Promise<ActionState> {
+  const leadIds = form.getAll('leadIds').filter((value): value is string => typeof value === 'string');
+  let transferred = 0;
+  try {
+    const result = await api<{ transferred: number }>('/leads/bulk-transfer', {
+      method: 'POST',
+      body: {
+        leadIds,
+        fromUserId: choice(form, 'fromUserId'),
+        toUserId: choice(form, 'toUserId'),
+        reason: field(form, 'reason'),
+        remarks: field(form, 'remarks'),
+        transferFollowUps: checkbox(form, 'transferFollowUps'),
+      },
+    });
+    transferred = result.transferred;
+  } catch (error) {
+    return toActionState(error);
+  }
+  refresh();
+  return {
+    ok: true,
+    message: `${transferred} ${transferred === 1 ? 'lead' : 'leads'} transferred; the executives have been notified`,
+  };
 }
 
 export async function convertLead(leadId: string, _previous: ActionState, form: FormData) {

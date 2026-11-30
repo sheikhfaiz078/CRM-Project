@@ -1,7 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import {
   AdminCreateUserCommand,
+  AdminResetUserPasswordCommand,
   CognitoIdentityProviderClient,
+  InvalidParameterException,
   UsernameExistsException,
+  UserNotFoundException,
 } from '@aws-sdk/client-cognito-identity-provider';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { notConfigured, unauthorized, upstreamFailed } from '../../common/errors';
@@ -15,12 +19,24 @@ export interface CognitoTokens {
   tokenType: string;
 }
 
-/** Result of asking the identity provider to create a sign-in for an invited user. */
-export type IdentityInvitation = 'sent' | 'already_registered' | 'not_configured' | 'failed';
+/**
+ * Result of asking the identity provider to create a sign-in for an invited user.
+ * `phone_required`: the user pool requires a mobile number and none was given.
+ */
+export type IdentityInvitation =
+  'sent' | 'already_registered' | 'not_configured' | 'phone_required' | 'failed';
 
-/** Creates Cognito sign-ins for invited users. Replaced by a fake in tests. */
+/** Result of asking the identity provider to send a password-reset code. */
+export type PasswordReset = 'sent' | 'not_registered' | 'not_configured' | 'failed';
+
+/** Creates Cognito sign-ins and starts password resets. Replaced by a fake in tests. */
 export abstract class IdentityAdmin {
-  abstract inviteUser(email: string, name: string): Promise<IdentityInvitation>;
+  /** `phone` in E.164 (+919812345678) when known; some user pools require it. */
+  abstract inviteUser(email: string, name: string, phone?: string | null): Promise<IdentityInvitation>;
+  /** Sends the invitation e-mail again with a new temporary password (user has not signed in yet). */
+  abstract resendInvitation(email: string): Promise<IdentityInvitation>;
+  /** Cognito e-mails a reset code; the CRM never sees or sets passwords. `username` may be the sub. */
+  abstract resetPassword(username: string): Promise<PasswordReset>;
 }
 
 @Injectable()
@@ -36,7 +52,40 @@ export class CognitoIdentityAdmin extends IdentityAdmin {
     }
   }
 
-  async inviteUser(email: string, name: string): Promise<IdentityInvitation> {
+  async inviteUser(email: string, name: string, phone?: string | null): Promise<IdentityInvitation> {
+    if (!this.client) {
+      return 'not_configured';
+    }
+    try {
+      await this.client.send(
+        new AdminCreateUserCommand({
+          UserPoolId: this.env.COGNITO_USER_POOL_ID,
+          // Pools that sign in with an e-mail alias refuse an e-mail address as the user name, so the
+          // user name is generated; people sign in with their e-mail address.
+          Username: `crm-${randomUUID()}`,
+          UserAttributes: [
+            { Name: 'email', Value: email },
+            { Name: 'email_verified', Value: 'true' },
+            { Name: 'name', Value: name },
+            ...(phone ? [{ Name: 'phone_number', Value: phone }] : []),
+          ],
+          DesiredDeliveryMediums: ['EMAIL'],
+        }),
+      );
+      return 'sent';
+    } catch (error) {
+      if (error instanceof UsernameExistsException || isAliasTaken(error)) {
+        return 'already_registered';
+      }
+      if (error instanceof InvalidParameterException && /phone/i.test(error.message)) {
+        return 'phone_required';
+      }
+      this.logger.error({ err: error }, 'Cognito AdminCreateUser failed');
+      return 'failed';
+    }
+  }
+
+  async resendInvitation(email: string): Promise<IdentityInvitation> {
     if (!this.client) {
       return 'not_configured';
     }
@@ -45,23 +94,39 @@ export class CognitoIdentityAdmin extends IdentityAdmin {
         new AdminCreateUserCommand({
           UserPoolId: this.env.COGNITO_USER_POOL_ID,
           Username: email,
-          UserAttributes: [
-            { Name: 'email', Value: email },
-            { Name: 'email_verified', Value: 'true' },
-            { Name: 'name', Value: name },
-          ],
+          MessageAction: 'RESEND',
           DesiredDeliveryMediums: ['EMAIL'],
         }),
       );
       return 'sent';
     } catch (error) {
-      if (error instanceof UsernameExistsException) {
-        return 'already_registered';
-      }
-      this.logger.error({ err: error }, 'Cognito AdminCreateUser failed');
+      this.logger.error({ err: error }, 'Cognito invitation resend failed');
       return 'failed';
     }
   }
+
+  async resetPassword(username: string): Promise<PasswordReset> {
+    if (!this.client) {
+      return 'not_configured';
+    }
+    try {
+      await this.client.send(
+        new AdminResetUserPasswordCommand({ UserPoolId: this.env.COGNITO_USER_POOL_ID, Username: username }),
+      );
+      return 'sent';
+    } catch (error) {
+      if (error instanceof UserNotFoundException) {
+        return 'not_registered';
+      }
+      this.logger.error({ err: error }, 'Cognito AdminResetUserPassword failed');
+      return 'failed';
+    }
+  }
+}
+
+/** Cognito reports an e-mail already used as another user's alias this way. */
+function isAliasTaken(error: unknown): boolean {
+  return error instanceof Error && error.name === 'AliasExistsException';
 }
 
 /**
@@ -120,7 +185,7 @@ export class CognitoOAuthService {
 
   private post(path: string, form: Record<string, string>): Promise<Response> {
     if (!this.configured) {
-      throw notConfigured('Sign-in (Amazon Cognito)');
+      throw notConfigured('Sign-in (Amazon Cognito)', { service: 'sign_in' });
     }
     return fetch(new URL(path, this.env.COGNITO_DOMAIN), {
       method: 'POST',

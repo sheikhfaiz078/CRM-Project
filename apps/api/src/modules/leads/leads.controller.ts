@@ -10,6 +10,7 @@ import {
   activityBody,
   assignBody,
   bulkAssignBody,
+  bulkTransferBody,
   convertBody,
   createLeadBody,
   historyQuery,
@@ -43,7 +44,8 @@ export class LeadsController {
   @ApiProduces('text/csv')
   @ApiOperation({
     summary: 'Export leads as CSV',
-    description: 'Same filters and scope as the list (paging ignored); up to 10,000 rows. The export is audited.',
+    description:
+      'Same filters and scope as the list (paging ignored); up to 10,000 rows. The export is audited.',
   })
   async export(
     @Ctx() ctx: AuthContext,
@@ -56,7 +58,10 @@ export class LeadsController {
     const csv = await this.leads.export(ctx, query);
     res
       .type('text/csv; charset=utf-8')
-      .setHeader('Content-Disposition', `attachment; filename="leads-${new Date().toISOString().slice(0, 10)}.csv"`);
+      .setHeader(
+        'Content-Disposition',
+        `attachment; filename="leads-${new Date().toISOString().slice(0, 10)}.csv"`,
+      );
     return csv;
   }
 
@@ -81,6 +86,22 @@ export class LeadsController {
     @Body({ schema: bulkAssignBody }) body: z.infer<typeof bulkAssignBody>,
   ) {
     return this.leads.bulkAssign(ctx, body);
+  }
+
+  @Post('bulk-transfer')
+  @RequirePermission('lead.transfer')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Transfer up to 200 leads to one executive in one transaction',
+    description:
+      'Either every lead moves or none does; the reply lists the leads that block it. Each transfer is recorded ' +
+      'with its reason and remarks, history and follow-ups are kept, and the executives get one summary notification.',
+  })
+  bulkTransfer(
+    @Ctx() ctx: AuthContext,
+    @Body({ schema: bulkTransferBody }) body: z.infer<typeof bulkTransferBody>,
+  ) {
+    return this.leads.bulkTransfer(ctx, body);
   }
 
   @Get(':id')

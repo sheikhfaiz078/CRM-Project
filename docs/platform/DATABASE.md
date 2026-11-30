@@ -1,9 +1,10 @@
 # Enterprise CRM Platform – Database Design (PostgreSQL 16 + Prisma)
 
-Status: **implemented** in `packages/db/prisma/schema.prisma` and three migrations
-(`init_organizations`, `core_schema`, `row_level_security`). These diagrams match the schema; change both
-together. 40 tables: 36 organisation (tenant) tables plus `organizations`, `users`, `permissions` and
-Prisma's migration table.
+Status: **implemented** in `packages/db/prisma/schema.prisma` and six migrations
+(`init_organizations`, `core_schema`, `row_level_security`, `qr_landing_pages_and_reminders`,
+`products_files_credit_debit_notes`, `messaging_retries_email_events_reminders`). These diagrams match the
+schema; change both together. 47 tables: 43 organisation (tenant) tables plus `organizations`, `users`,
+`permissions` and Prisma's migration table.
 
 ## Conventions (every table)
 
@@ -164,6 +165,15 @@ erDiagram
         date starts_on
         date ends_on
         bool is_active
+        varchar landing_title "landing page headline"
+        text landing_description
+        text thank_you_message
+        varchar brand_color "#RRGGBB accent"
+        bool ask_company
+        bool ask_email
+        bool require_email
+        bool ask_city
+        bool ask_quantity
         timestamptz deleted_at
     }
     QR_CODES {
@@ -255,6 +265,7 @@ erDiagram
         enum status "pending | done | cancelled"
         varchar outcome
         int reschedule_count
+        timestamptz reminder_sent_at "cleared on reschedule"
     }
 ```
 
@@ -267,6 +278,13 @@ Rules
 - Round-robin assignment picks the active member with `lead.receive` who least recently received a
   round-robin lead (advisory lock per organisation).
 - `leads.next_follow_up_at` always equals the earliest pending follow-up.
+- Follow-up reminders: every minute the API notifies the assignee of pending follow-ups due within
+  `FOLLOW_UP_REMINDER_MINUTES` (default 15) or already overdue, once per due time. It claims rows with
+  `FOR UPDATE SKIP LOCKED` and sets `reminder_sent_at`, so several API containers never send the same
+  reminder twice; rescheduling clears the marker. Index `(status, reminder_sent_at, due_at)`.
+- Closing a lead as lost cancels its pending follow-ups.
+- Each campaign's landing page settings (headline, introduction, thank-you message, accent colour, which
+  optional fields to ask) apply to all of its QR codes. Name and mobile number are always asked.
 
 ---
 
@@ -480,6 +498,93 @@ Rules
 
 ---
 
+## 4a. Product files, custom attributes and credit/debit notes
+
+```mermaid
+erDiagram
+    PRODUCTS ||--o{ PRODUCT_FILES : "images and PDFs"
+    STORED_FILES ||--o| PRODUCT_FILES : content
+    STORED_FILES |o--o| COMPANY_SETTINGS : logo
+    TAX_INVOICES ||--o{ GST_NOTES : "credit / debit notes"
+    GST_NOTES ||--o{ GST_NOTE_ITEMS : lines
+    TAX_INVOICE_ITEMS ||--o{ GST_NOTE_ITEMS : adjusts
+
+    PRODUCT_ATTRIBUTE_DEFINITIONS {
+        uuid id PK
+        uuid organization_id FK
+        varchar key UK "per org, e.g. warranty_months"
+        varchar label
+        enum type "text number select boolean"
+        text_array options
+        bool is_required
+    }
+    STORED_FILES {
+        uuid id PK
+        uuid organization_id FK
+        enum purpose "product_image product_document company_logo"
+        varchar file_name
+        varchar content_type "detected from the bytes"
+        int byte_size
+        varchar sha256
+        bytea content
+    }
+    PRODUCT_FILES {
+        uuid id PK
+        uuid product_id FK
+        uuid file_id FK
+        enum kind "image document"
+        varchar title
+        int sort_order "0 = main image"
+    }
+    GST_NOTES {
+        uuid id PK
+        uuid organization_id FK
+        enum note_type "credit debit"
+        varchar note_number UK "CN/26-27/0001 per FY and type"
+        varchar financial_year
+        uuid tax_invoice_id FK
+        enum status "issued cancelled"
+        date note_date
+        enum reason
+        jsonb seller_snapshot
+        jsonb bill_to_snapshot
+        numeric taxable_total
+        numeric cgst_total
+        numeric sgst_total
+        numeric igst_total
+        numeric grand_total
+    }
+    GST_NOTE_ITEMS {
+        uuid id PK
+        uuid gst_note_id FK
+        uuid tax_invoice_item_id FK
+        numeric quantity "empty for value-only"
+        numeric taxable_value
+        numeric gst_rate "from the invoice line"
+        numeric cgst
+        numeric sgst
+        numeric igst
+    }
+```
+
+Rules
+- **Products** also have `product_code` (unique per organisation when set), `unit` as a GST UQC code and
+  `custom_attributes` (JSONB) validated against `product_attribute_definitions`. Deleting a definition
+  removes its value from every product.
+- **Files** live in PostgreSQL (`stored_files.content`), so row-level security, backups and transactions
+  cover them; the type is detected from the bytes and the name is sanitised. Limits: images 5 MB, PDFs
+  15 MB, logo 1 MB, 12 images and 20 documents per product. Phase 15 can move `content` to S3 behind
+  the same `FileStore` class if storage grows.
+- **Tax invoices** gained `credit_total` and `debit_total`; they may change after issue (like
+  `amount_paid`), nothing else may. What the customer owes = `grand_total + debit_total - credit_total`.
+- **Credit/debit notes** are issued on creation (no drafts) with a gapless number per financial year and
+  type, keep copies of the parties as printed on the invoice, and can only be cancelled (the number stays
+  used). Each line adjusts one invoice line at that line's GST rate; credits never exceed what was billed
+  per line (value and quantity). Credit notes must be dated by 30 November after the invoice's financial
+  year (section 34). An invoice with active notes cannot be cancelled.
+
+---
+
 ## 5. WhatsApp, e-mail and consent
 
 ```mermaid
@@ -494,6 +599,10 @@ erDiagram
     LEADS |o--o{ CONTACT_CONSENTS : "opt-in / opt-out"
     CUSTOMERS |o--o{ CONTACT_CONSENTS : "opt-in / opt-out"
     ORGANIZATIONS ||--o{ EMAIL_LOGS : sends
+    EMAIL_LOGS ||--o{ EMAIL_EVENTS : "SES events"
+    TAX_INVOICES ||--o{ PAYMENT_REMINDERS : reminded
+    EMAIL_LOGS |o--o{ PAYMENT_REMINDERS : "by e-mail"
+    WHATSAPP_MESSAGES |o--o{ PAYMENT_REMINDERS : "by WhatsApp"
 
     WHATSAPP_ACCOUNTS {
         uuid id PK
@@ -521,18 +630,24 @@ erDiagram
         varchar contact_wa_id
         uuid customer_id FK
         uuid lead_id FK
-        uuid assigned_to_id FK
+        uuid assigned_to_id FK "inbox owner"
         timestamptz last_inbound_at "24-hour window"
+        int unread_count
     }
     WHATSAPP_MESSAGES {
         uuid id PK
         uuid conversation_id FK
         varchar wamid UK
         enum direction "inbound | outbound"
-        enum type "text template document image other"
+        enum type "text template document image audio video sticker location contacts interactive reaction other"
         jsonb content
-        enum status "received sent delivered read failed"
+        jsonb payload "request sent to Meta, for retries"
+        enum status "received pending queued sent delivered read failed"
         varchar error_code
+        int attempts
+        timestamptz next_attempt_at "automatic retry"
+        timestamptz delivered_at
+        timestamptz read_at
         uuid sent_by_id FK
     }
     WHATSAPP_WEBHOOK_EVENTS {
@@ -548,7 +663,8 @@ erDiagram
         varchar contact_value "E.164 or e-mail"
         enum channel "whatsapp | email"
         enum status "opted_in | opted_out"
-        enum source "qr_form inbound_message manual import"
+        enum source "qr_form inbound_message manual import email_complaint"
+        varchar note "how it was given"
         timestamptz recorded_at
     }
     EMAIL_LOGS {
@@ -560,8 +676,28 @@ erDiagram
         varchar entity_type
         uuid entity_id
         varchar provider_message_id UK "SES message id"
-        enum status "sent failed delivered bounced complained"
+        enum status "sending sent failed delayed delivered bounced complained"
         varchar error
+        varchar status_detail "bounce or delay reason"
+        timestamptz status_at
+    }
+    EMAIL_EVENTS {
+        uuid id PK
+        uuid email_log_id FK
+        varchar event_type "send delivery bounce complaint reject delivery_delay"
+        text_array recipients
+        jsonb detail
+        timestamptz occurred_at
+        varchar provider_event_id UK "SNS MessageId"
+    }
+    PAYMENT_REMINDERS {
+        uuid id PK
+        uuid tax_invoice_id FK
+        enum channel "whatsapp | email"
+        numeric balance_due
+        uuid email_log_id FK
+        uuid whatsapp_message_id FK
+        uuid sent_by_id FK
     }
 ```
 
@@ -570,6 +706,14 @@ Rules
   approved templates. The latest consent record decides; inbound `STOP` records an opt-out.
 - The QR form records WhatsApp consent only when the person ticked the opt-in box.
 - Tokens and secrets are never returned by the API, never logged and stripped from audit entries.
+- Business-initiated templates (outside the 24-hour window) also need a recorded opt-in.
+- Outbound messages are written (`pending`) before Meta is called. Temporary Meta failures become `queued`
+  with `next_attempt_at`; the retry job claims due rows with `FOR UPDATE SKIP LOCKED` and resends `payload`.
+  After five attempts, or for permanent errors, the message is `failed`.
+- E-mails are written (`sending`) before SES is called. SES events (one row per SNS message) only move the
+  status forward; complaints add an `email_complaint` opt-out.
+- Statuses of messages and e-mails never move backwards (a late "delivered" never hides "read" or a bounce).
+- See [MESSAGING_SETUP.md](MESSAGING_SETUP.md).
 
 ---
 
@@ -603,8 +747,10 @@ organisations) run as the owner in a few reviewed code paths (`SystemDb`).
 | Privilege for `crm_app` | Tables |
 |---|---|
 | read only | `organizations`, `users`, `permissions` |
-| insert + read (append-only) | `audit_logs`, `lead_transfers`, `qr_submissions`, `whatsapp_webhook_events` |
-| no delete | `lead_assignments`, `lead_activities`, `payments`, `email_logs`, `contact_consents` |
+| insert + read (append-only) | `audit_logs`, `lead_transfers`, `qr_submissions`, `whatsapp_webhook_events`, `email_events`, `payment_reminders` |
+| no delete | `lead_assignments`, `lead_activities`, `payments`, `email_logs`, `contact_consents`, `gst_notes` |
+| no update | `stored_files` (file contents never change) |
+| insert only, in the creating transaction | `gst_note_items` (trigger) |
 | no access | `_prisma_migrations` |
 
 Automated tests check that every table with `organization_id` has RLS enabled with a `crm_app` policy,

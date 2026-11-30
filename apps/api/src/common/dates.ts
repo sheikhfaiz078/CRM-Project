@@ -10,6 +10,18 @@ export function localDate(instant: Date, timeZone: string): string {
   }).format(instant);
 }
 
+/** A short human date and time in the given time zone, for timeline and notification text (e.g. "28 Nov 2026, 10:00 am"). */
+export function displayDateTime(instant: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-IN', {
+    timeZone,
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(instant);
+}
+
 /** Offset of the time zone from UTC at the given instant, in minutes (e.g. +330 for IST). */
 export function zoneOffsetMinutes(instant: Date, timeZone: string): number {
   const parts = new Intl.DateTimeFormat('en-US', {

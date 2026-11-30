@@ -1,9 +1,9 @@
 'use client';
 
-import { useActionState, useRef } from 'react';
-import { Field, FormMessage, FormSelect, SubmitButton } from '@/components/crm/form';
+import { useRef } from 'react';
+import { Field, FormMessage, FormSelect, SubmitButton, useActionForm } from '@/components/crm/form';
 import { Textarea } from '@/components/ui/textarea';
-import { idle, type ActionState } from '@/lib/action-state';
+import type { ActionState } from '@/lib/action-state';
 
 const TYPES = [
   { value: 'note', label: 'Note' },
@@ -14,15 +14,19 @@ const TYPES = [
 ];
 
 /** Adds a note or logs a call/meeting on the lead timeline. */
-export function ActivityForm({ action }: { action: (previous: ActionState, form: FormData) => Promise<ActionState> }) {
+export function ActivityForm({
+  action,
+}: {
+  action: (previous: ActionState, form: FormData) => Promise<ActionState>;
+}) {
   const formRef = useRef<HTMLFormElement>(null);
-  const [state, formAction] = useActionState(async (previous: ActionState, form: FormData) => {
+  const [state, onSubmit, pending] = useActionForm(async (previous: ActionState, form: FormData) => {
     const result = await action(previous, form);
     if (result.ok) formRef.current?.reset();
     return result;
-  }, idle);
+  });
   return (
-    <form ref={formRef} action={formAction} className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-3">
+    <form ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-3">
       <div className="grid gap-3 sm:grid-cols-[10rem_1fr]">
         <Field label="Type" htmlFor="activityType">
           <FormSelect id="activityType" name="type" options={TYPES} defaultValue="note" />
@@ -40,7 +44,7 @@ export function ActivityForm({ action }: { action: (previous: ActionState, form:
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <FormMessage state={state} />
-        <SubmitButton size="sm" className="ml-auto">
+        <SubmitButton pending={pending} size="sm" className="ml-auto">
           Add to timeline
         </SubmitButton>
       </div>

@@ -21,7 +21,7 @@ import { idParam, isoDate, optionalText, queryList } from '../../common/schemas'
 import { TenantDb, type Tx } from '../../prisma/tenant-db.service';
 import { Ctx, RequirePermission } from '../access/access.decorators';
 import { ScopeService } from '../access/scope.service';
-import { AuditService } from '../core/audit.service';
+import { AuditService, type SystemActor } from '../core/audit.service';
 import { financialYear, formatDocumentNumber, NumberingService } from '../core/numbering';
 import { LeadsService } from '../leads/leads.service';
 import {
@@ -29,6 +29,7 @@ import {
   documentInput,
   inputsFromItems,
   previewInput,
+  recordPriceExceptions,
   type BuiltDocument,
 } from './document-builder';
 import { ProformaService } from './proforma';
@@ -138,23 +139,18 @@ export class QuotationsService {
   }
 
   preview(ctx: AuthContext, body: z.infer<typeof previewInput>) {
-    return this.db.run(ctx.organizationId, async (tx) => {
-      const built = await this.builder.build(tx, ctx.organizationId, body);
-      return {
-        placeOfSupplyState: built.placeOfSupplyState,
-        supplyType: built.supplyType,
-        totals: { ...built.totals, taxTotal: built.taxTotal },
-        items: built.items,
-      };
-    });
+    return this.builder.preview(ctx, body);
   }
 
   create(ctx: AuthContext, body: z.infer<typeof createQuotationBody>) {
     return this.db.run(ctx.organizationId, async (tx) => {
       const ownerId = await this.resolveOwner(tx, ctx, body.ownerId);
-      const built = await this.builder.build(tx, ctx.organizationId, body);
-      await this.linkLead(tx, ctx, body.leadId ?? null, built.customer.id);
       const quotationDate = body.quotationDate ?? localDate(new Date(), ctx.timezone);
+      const built = await this.builder.build(tx, ctx.organizationId, body, {
+        requireActiveCustomer: true,
+        pricing: { ctx, date: quotationDate, mode: 'enforce' },
+      });
+      await this.linkLead(tx, ctx, body.leadId ?? null, built.customer.id);
       const validUntil = body.validUntil ?? addDays(quotationDate, built.settings.quotationValidityDays);
       if (validUntil < quotationDate) {
         throw unprocessable('INVALID_VALIDITY', 'validUntil must be on or after the quotation date');
@@ -196,6 +192,7 @@ export class QuotationsService {
         entityId: quotation.id,
         after: quotation,
       });
+      await recordPriceExceptions(this.audit, tx, ctx, quotation.id, built);
       return quotation;
     });
   }
@@ -208,14 +205,26 @@ export class QuotationsService {
         ['draft'],
         'Only draft quotations can be edited; revise a sent quotation instead',
       );
-      const built = await this.builder.build(tx, ctx.organizationId, {
-        customerId: body.customerId ?? before.customerId,
-        placeOfSupplyState:
-          body.placeOfSupplyState ?? (body.customerId ? undefined : before.placeOfSupplyState),
-        items: body.items ?? inputsFromItems(before.items),
-        overallDiscountType: body.overallDiscountType ?? before.overallDiscountType,
-        overallDiscountValue: body.overallDiscountValue ?? before.overallDiscountValue.toString(),
-      });
+      const built = await this.builder.build(
+        tx,
+        ctx.organizationId,
+        {
+          customerId: body.customerId ?? before.customerId,
+          placeOfSupplyState:
+            body.placeOfSupplyState ?? (body.customerId ? undefined : before.placeOfSupplyState),
+          items: body.items ?? inputsFromItems(before.items),
+          overallDiscountType: body.overallDiscountType ?? before.overallDiscountType,
+          overallDiscountValue: body.overallDiscountValue ?? before.overallDiscountValue.toString(),
+        },
+        {
+          pricing: {
+            ctx,
+            date: body.quotationDate ?? toDay(before.quotationDate) ?? localDate(new Date(), ctx.timezone),
+            mode: 'enforce',
+            existing: before.items,
+          },
+        },
+      );
       if (body.leadId !== undefined) {
         await this.linkLead(tx, ctx, body.leadId, built.customer.id);
       }
@@ -243,6 +252,7 @@ export class QuotationsService {
         before,
         after,
       });
+      await recordPriceExceptions(this.audit, tx, ctx, id, built, before.items);
       return after;
     });
   }
@@ -266,26 +276,57 @@ export class QuotationsService {
 
   /** Marks the quotation as sent to the customer (e-mail/WhatsApp sending is separate). */
   send(ctx: AuthContext, id: string) {
-    return this.transition(ctx, id, ['draft'], 'sent', async (tx, quotation) => {
-      if (quotation.leadId) {
-        const lead = await tx.lead.findUniqueOrThrow({
-          where: { id: quotation.leadId },
-          select: { status: true },
-        });
-        if (['new', 'assigned', 'contacted', 'interested', 'follow_up'].includes(lead.status)) {
-          await tx.lead.update({ where: { id: quotation.leadId }, data: { status: 'quotation_sent' } });
-        }
-        await this.leads.activity(
-          tx,
-          ctx,
-          quotation.leadId,
-          'quotation',
-          `Quotation ${quotation.quotationNumber} sent`,
-          { quotationId: id },
-        );
-      }
-      return { sentAt: new Date() };
+    return this.transition(ctx, id, ['draft'], 'sent', (tx, quotation) =>
+      this.sentEffects(tx, ctx, quotation),
+    );
+  }
+
+  /**
+   * Marks a draft quotation as sent after an e-mail or WhatsApp message carrying it was accepted by
+   * the provider. Runs in the caller's transaction, also from the WhatsApp retry job (no signed-in
+   * user); quotations that are no longer drafts are left as they are.
+   */
+  async markSentAfterDelivery(tx: Tx, actor: AuthContext | SystemActor, id: string): Promise<void> {
+    const before = await tx.quotation.findFirst({
+      where: { id, organizationId: actor.organizationId },
+      include,
     });
+    if (!before || before.status !== 'draft') {
+      return;
+    }
+    const after = await tx.quotation.update({
+      where: { id },
+      data: { status: 'sent', ...(await this.sentEffects(tx, actor, before)) },
+      include,
+    });
+    await this.audit.record(tx, actor, {
+      action: 'quotation.sent',
+      entityType: 'quotation',
+      entityId: id,
+      before,
+      after,
+    });
+  }
+
+  private async sentEffects(tx: Tx, actor: AuthContext | SystemActor, quotation: Quotation) {
+    if (quotation.leadId) {
+      const lead = await tx.lead.findUniqueOrThrow({
+        where: { id: quotation.leadId },
+        select: { status: true },
+      });
+      if (['new', 'assigned', 'contacted', 'interested', 'follow_up'].includes(lead.status)) {
+        await tx.lead.update({ where: { id: quotation.leadId }, data: { status: 'quotation_sent' } });
+      }
+      await this.leads.activity(
+        tx,
+        actor,
+        quotation.leadId,
+        'quotation',
+        `Quotation ${quotation.quotationNumber} sent`,
+        { quotationId: quotation.id },
+      );
+    }
+    return { sentAt: new Date() };
   }
 
   accept(ctx: AuthContext, id: string) {

@@ -3,11 +3,13 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
+import { throttlers, UserThrottlerGuard } from './common/throttling';
 import { ConfigModule } from './config/config.module';
 import { ENV, parseEnv, type Env } from './config/env';
 import { HealthModule } from './health/health.module';
 import { AccessGuard } from './modules/access/access.guard';
 import { BusinessModules } from './modules/business.modules';
+import { FilesModule } from './modules/files/files';
 import { PrismaModule } from './prisma/prisma.module';
 
 /** Header and body fields that must never reach the logs. */
@@ -30,6 +32,7 @@ const REQUEST_ID = /^[\w-]{8,64}$/;
 @Module({
   imports: [
     ConfigModule,
+    FilesModule,
     LoggerModule.forRootAsync({
       useFactory: () => {
         const env: Env = parseEnv(process.env);
@@ -46,7 +49,7 @@ const REQUEST_ID = /^[\w-]{8,64}$/;
             },
             autoLogging: { ignore: (req) => (req.url ?? '').startsWith('/api/v1/health') },
             transport:
-              env.NODE_ENV === 'development'
+              (env.LOG_PRETTY ?? env.NODE_ENV === 'development')
                 ? { target: 'pino-pretty', options: { singleLine: true, translateTime: 'SYS:HH:MM:ss' } }
                 : undefined,
           },
@@ -55,16 +58,18 @@ const REQUEST_ID = /^[\w-]{8,64}$/;
     }),
     ThrottlerModule.forRootAsync({
       inject: [ENV],
-      useFactory: (env: Env) => [{ name: 'default', ttl: 60_000, limit: env.RATE_LIMIT_PER_MINUTE }],
+      useFactory: (env: Env) => throttlers(env),
     }),
     PrismaModule,
     HealthModule,
     ...BusinessModules,
   ],
   providers: [
-    // Order matters: rate limiting first, then authentication and permissions.
+    // Order matters: per-IP rate limiting first, then authentication and permissions, then the
+    // per-user limit (it needs the verified user).
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useExisting: AccessGuard },
+    { provide: APP_GUARD, useClass: UserThrottlerGuard },
   ],
 })
 export class AppModule {}

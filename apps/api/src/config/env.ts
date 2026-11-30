@@ -16,6 +16,8 @@ const envSchema = z
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
     APP_VERSION: z.string().default('0.1.0'),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+    /** Human-readable logs (needs the pino-pretty dev dependency). Default: on in development only. */
+    LOG_PRETTY: optional(z.enum(['true', 'false']).transform((value) => value === 'true')),
 
     // Database -------------------------------------------------------------------------------
     DATABASE_URL: z
@@ -28,6 +30,10 @@ const envSchema = z
     /** Path to the RDS CA bundle (global-bundle.pem) when DATABASE_SSL=verify-full. */
     DATABASE_SSL_CA_FILE: optional(z.string()),
 
+    // File storage ---------------------------------------------------------------------------
+    /** Private S3 bucket for uploaded files (AWS). When unset, file contents are kept in PostgreSQL. */
+    FILES_BUCKET: optional(z.string().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/, 'not an S3 bucket name')),
+
     // HTTP -----------------------------------------------------------------------------------
     /** Comma-separated list of browser origins allowed to call the API. */
     CORS_ORIGINS: z
@@ -39,10 +45,22 @@ const envSchema = z
           .map((origin) => origin.trim())
           .filter(Boolean),
       ),
-    /** Requests per minute per client before HTTP 429. */
+    /**
+     * Requests per minute, per endpoint, before HTTP 429. Anonymous requests are counted per
+     * client IP; signed-in requests per user (RATE_LIMIT_PER_USER_PER_MINUTE), with a higher
+     * per-IP ceiling (RATE_LIMIT_SIGNED_IN_PER_IP_PER_MINUTE) because a whole office can share one
+     * address.
+     */
     RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(120),
+    RATE_LIMIT_PER_USER_PER_MINUTE: z.coerce.number().int().min(1).default(120),
+    RATE_LIMIT_SIGNED_IN_PER_IP_PER_MINUTE: z.coerce.number().int().min(1).default(1200),
     /** Public base URL of the web app; used for QR enquiry links (/q/{code}). */
     PUBLIC_WEB_URL: z.url().default('http://localhost:3000'),
+    /**
+     * Public base URL of this API as Meta and Amazon SNS reach it (e.g. https://crm.example.com).
+     * Only used to show the full webhook addresses in Settings; webhooks work without it.
+     */
+    PUBLIC_API_URL: optional(z.url()),
     /**
      * Which proxies may set X-Forwarded-For (Express "trust proxy"), so rate limits see the real
      * client IP behind the web server / load balancer. Never trust public addresses.
@@ -89,12 +107,29 @@ const envSchema = z
       .string()
       .regex(/^v\d+\.\d+$/)
       .default('v23.0'),
+    /**
+     * Run the job that retries WhatsApp messages Meta could not take because of a temporary
+     * problem (rate limit, outage). Turn off on extra API instances if preferred.
+     */
+    MESSAGE_RETRY_ENABLED: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((value) => value === 'true'),
 
     // E-mail (Amazon SES) ---------------------------------------------------------------------
     AWS_REGION: z.string().default('ap-southeast-2'),
     /** Verified SES sender. When unset, sending e-mail returns 503 (not configured). */
     EMAIL_FROM_ADDRESS: optional(z.email()),
     EMAIL_FROM_NAME: optional(z.string().max(100)),
+    /** SES configuration set that publishes delivery events (send, delivery, bounce, complaint) to SNS. */
+    SES_CONFIGURATION_SET: optional(z.string().regex(/^[\w-]{1,64}$/, 'not a configuration set name')),
+    /**
+     * ARN of the SNS topic that receives the SES events. Only notifications from this topic are
+     * accepted by POST /api/v1/webhooks/ses; when unset the endpoint answers 503.
+     */
+    SES_EVENTS_TOPIC_ARN: optional(
+      z.string().regex(/^arn:aws(-[a-z]+)?:sns:[a-z0-9-]+:\d{12}:[\w-]{1,256}$/, 'not an SNS topic ARN'),
+    ),
   })
   .superRefine((env, ctx) => {
     if (env.AUTH_TEST_JWKS && env.NODE_ENV !== 'test') {
@@ -129,8 +164,24 @@ const envSchema = z
 
 export type Env = z.infer<typeof envSchema>;
 
+/**
+ * In AWS the database password comes from the RDS secret as separate values (DB_HOST, DB_PORT,
+ * DB_NAME, DB_USER, DB_PASSWORD), so it never appears in a task definition; the URL is built here.
+ */
+export function databaseUrlFromParts(source: Record<string, string | undefined>): string | undefined {
+  const { DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD } = source;
+  if (!DB_HOST || !DB_NAME || !DB_USER || !DB_PASSWORD) {
+    return undefined;
+  }
+  const url = new URL(`postgresql://${DB_HOST}:${DB_PORT || '5432'}/${encodeURIComponent(DB_NAME)}`);
+  url.username = encodeURIComponent(DB_USER);
+  url.password = encodeURIComponent(DB_PASSWORD);
+  return url.toString();
+}
+
 export function parseEnv(source: Record<string, string | undefined>): Env {
-  const result = envSchema.safeParse(source);
+  const prepared = source.DATABASE_URL ? source : { ...source, DATABASE_URL: databaseUrlFromParts(source) };
+  const result = envSchema.safeParse(prepared);
   if (!result.success) {
     const problems = result.error.issues.map((issue) => `  - ${issue.path.join('.')}: ${issue.message}`);
     throw new Error(`Invalid API configuration:\n${problems.join('\n')}`);

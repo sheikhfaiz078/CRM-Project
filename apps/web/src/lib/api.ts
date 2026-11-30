@@ -1,4 +1,5 @@
 import 'server-only';
+import { headers as requestHeaders } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { serverEnv } from './env';
 import { readSessionCookies } from './session';
@@ -21,9 +22,22 @@ export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: unknown;
   query?: Query;
-  /** Visitor IP for public endpoints, so the API rate-limits per visitor. */
+  /**
+   * X-Forwarded-For chain for public endpoints (see visitorChain); signed-in requests send it
+   * automatically.
+   */
   forwardedFor?: string;
   userAgent?: string;
+}
+
+/**
+ * The X-Forwarded-For chain this web server received, passed on unchanged. The API trusts only
+ * private-network proxies (load balancer, this server), so it takes the address CloudFront added
+ * for the visitor and ignores anything the visitor wrote into the header themselves. Never send
+ * just the first entry: visitors control it.
+ */
+export async function visitorChain(): Promise<string | undefined> {
+  return (await requestHeaders()).get('x-forwarded-for') ?? undefined;
 }
 
 const SIGN_IN_REASONS = new Set(['ACCOUNT_NOT_LINKED', 'ACCOUNT_DISABLED', 'NOT_A_MEMBER', 'INVALID_TOKEN']);
@@ -50,19 +64,32 @@ async function send(path: string, options: RequestOptions, authenticated: boolea
       headers['X-Organization-Id'] = session.organizationId;
     }
   }
-  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
-  if (options.forwardedFor) headers['X-Forwarded-For'] = options.forwardedFor;
+  const multipart = options.body instanceof FormData;
+  if (options.body !== undefined && !multipart) headers['Content-Type'] = 'application/json';
+  // Signed-in requests always carry the visitor's chain: without it the API would see every
+  // visitor as this server and they would all share one rate limit.
+  const forwardedFor = options.forwardedFor ?? (authenticated ? await visitorChain() : undefined);
+  if (forwardedFor) headers['X-Forwarded-For'] = forwardedFor;
   if (options.userAgent) headers['User-Agent'] = options.userAgent.slice(0, 300);
   try {
     return await fetch(url(path, options.query), {
       method: options.method ?? 'GET',
       headers,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body:
+        options.body === undefined
+          ? undefined
+          : multipart
+            ? (options.body as FormData)
+            : JSON.stringify(options.body),
       cache: 'no-store',
       signal: AbortSignal.timeout(20_000),
     });
   } catch {
-    throw new ApiError(503, 'API_UNREACHABLE', 'The CRM service is not reachable right now. Please try again.');
+    throw new ApiError(
+      503,
+      'API_UNREACHABLE',
+      'The CRM service is not reachable right now. Please try again.',
+    );
   }
 }
 
@@ -76,7 +103,12 @@ async function parse<T>(response: Response): Promise<T> {
     details?: unknown;
   };
   if (!response.ok) {
-    throw new ApiError(response.status, body.error ?? 'ERROR', body.message ?? 'The request failed', body.details);
+    throw new ApiError(
+      response.status,
+      body.error ?? 'ERROR',
+      body.message ?? 'The request failed',
+      body.details,
+    );
   }
   return body as T;
 }
@@ -97,6 +129,16 @@ export async function apiResponse(path: string, options: RequestOptions = {}): P
     }
     if (body.error && SIGN_IN_REASONS.has(body.error)) {
       redirect(`/sign-in?reason=${body.error}`);
+    }
+  }
+  if (response.status === 503) {
+    const body = (await response
+      .clone()
+      .json()
+      .catch(() => ({}))) as { error?: string; details?: { service?: string } };
+    // Sign-in is not set up in this environment: the sign-in page explains it instead of an error page.
+    if (body.error === 'SERVICE_NOT_CONFIGURED' && body.details?.service === 'sign_in') {
+      redirect('/sign-in');
     }
   }
   return response;

@@ -8,7 +8,9 @@ const REFRESH_WINDOW_SECONDS = 60;
 
 function expiresSoon(token: string): boolean {
   try {
-    const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')) as { exp?: number };
+    const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')) as {
+      exp?: number;
+    };
     return !payload.exp || payload.exp - REFRESH_WINDOW_SECONDS < Date.now() / 1000;
   } catch {
     return true;
@@ -62,11 +64,14 @@ export async function proxy(request: NextRequest) {
   if (access) {
     return NextResponse.next();
   }
-  const signIn = new URL('/sign-in', request.url);
+  // Behind CloudFront and the load balancer the request's host is internal; use the public address.
+  const signIn = new URL('/sign-in', process.env.PUBLIC_WEB_URL || request.url);
   signIn.searchParams.set('next', `${pathname}${search}`);
   return NextResponse.redirect(signIn);
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|robots.txt).*)'],
+  // Static brand files (logos) are public: the sign-in page and the image optimiser load them
+  // without a session.
+  matcher: ['/((?!_next/static|_next/image|brand/|favicon.ico|robots.txt).*)'],
 };

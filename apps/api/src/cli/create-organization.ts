@@ -1,7 +1,7 @@
 /**
  * Creates an organisation with its default roles, company settings and first administrator.
  *
- *   pnpm --filter @crm/api org:create -- --name "Acme Fitness" --slug acme-fitness \
+ *   pnpm --filter @crm/api org:create --name "Acme Fitness" --slug acme-fitness \
  *        --admin-email owner@acme.example --admin-name "Asha Rao"
  *
  * The administrator then signs in with Amazon Cognito using the same e-mail address; the first

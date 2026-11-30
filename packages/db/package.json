@@ -6,7 +6,10 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "files": [
-    "dist"
+    "dist",
+    "prisma",
+    "prisma.config.ts",
+    "scripts"
   ],
   "scripts": {
     "build": "prisma generate && tsc -p tsconfig.json",
@@ -14,6 +17,7 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
+    "db:deploy:aws": "node scripts/migrate-deploy.mjs",
     "db:status": "prisma migrate status"
   },
   "dependencies": {

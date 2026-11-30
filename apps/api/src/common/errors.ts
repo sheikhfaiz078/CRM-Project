@@ -34,7 +34,8 @@ export const conflict = (code: string, message: string, details?: AppError['deta
 /** A valid request that breaks a business rule (e.g. issuing an invoice without a GSTIN). */
 export const unprocessable = (code: string, message: string, details?: AppError['details']) =>
   new AppError(422, code, message, details);
-export const notConfigured = (service: string) =>
-  new AppError(503, 'SERVICE_NOT_CONFIGURED', `${service} is not configured for this environment`);
+/** 503 for a missing integration. `details.service` lets clients react, e.g. `sign_in` sends people to the sign-in page. */
+export const notConfigured = (service: string, details?: { service: string }) =>
+  new AppError(503, 'SERVICE_NOT_CONFIGURED', `${service} is not configured for this environment`, details);
 export const upstreamFailed = (service: string, message: string) =>
   new AppError(502, 'UPSTREAM_ERROR', `${service}: ${message}`);

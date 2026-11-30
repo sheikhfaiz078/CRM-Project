@@ -9,9 +9,16 @@ import {
   UserPlus,
   UserRoundCheck,
 } from 'lucide-react';
-import { useActionState, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { DateTimeField } from '@/components/crm/date-time-field';
-import { Field, FormMessage, FormSelect, SubmitButton, type SelectOption } from '@/components/crm/form';
+import {
+  Field,
+  FormMessage,
+  FormSelect,
+  SubmitButton,
+  type SelectOption,
+  useActionForm,
+} from '@/components/crm/form';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -54,11 +61,11 @@ function ActionDialog({
   children: (state: ActionState) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const [state, formAction] = useActionState(async (previous: ActionState, form: FormData) => {
+  const [state, onSubmit, pending] = useActionForm(async (previous: ActionState, form: FormData) => {
     const result = await action(previous, form);
     if (result.ok) setOpen(false);
     return result;
-  }, idle);
+  });
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
@@ -67,14 +74,14 @@ function ActionDialog({
           <DialogTitle>{title}</DialogTitle>
           {description ? <DialogDescription>{description}</DialogDescription> : null}
         </DialogHeader>
-        <form action={formAction} className="flex flex-col gap-4">
+        <form onSubmit={onSubmit} className="flex flex-col gap-4">
           {children(state)}
           <FormMessage state={state.ok === false ? state : idle} />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>
               Cancel
             </Button>
-            <SubmitButton>{submitLabel}</SubmitButton>
+            <SubmitButton pending={pending}>{submitLabel}</SubmitButton>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -100,14 +107,36 @@ export function StatusDialog({ action, current }: { action: Action; current: Lea
       {(state) => (
         <>
           <Field label="Status" htmlFor="status" required error={state.fieldErrors?.status}>
-            <FormSelect id="status" name="status" options={STATUS_OPTIONS} value={status} onValueChange={setStatus} />
+            <FormSelect
+              id="status"
+              name="status"
+              options={STATUS_OPTIONS}
+              value={status}
+              onValueChange={setStatus}
+            />
           </Field>
           {status === 'lost' ? (
-            <Field label="Why was it lost?" htmlFor="lostReason" required error={state.fieldErrors?.lostReason}>
-              <Textarea id="lostReason" name="lostReason" required maxLength={500} placeholder="e.g. Chose a competitor on price" />
+            <Field
+              label="Why was it lost?"
+              htmlFor="lostReason"
+              required
+              error={state.fieldErrors?.lostReason}
+            >
+              <Textarea
+                id="lostReason"
+                name="lostReason"
+                required
+                maxLength={500}
+                placeholder="e.g. Chose a competitor on price"
+              />
             </Field>
           ) : null}
-          <Field label="Note" htmlFor="note" hint="Optional; shown on the timeline" error={state.fieldErrors?.note}>
+          <Field
+            label="Note"
+            htmlFor="note"
+            hint="Optional; shown on the timeline"
+            error={state.fieldErrors?.note}
+          >
             <Textarea id="note" name="note" maxLength={2000} />
           </Field>
         </>
@@ -132,10 +161,28 @@ export function AssignDialog({ action, executives }: { action: Action; executive
     >
       {(state) => (
         <>
-          <Field label="Executive" htmlFor="userId" required error={state.fieldErrors?.userId ?? (state.code === 'INVALID_ASSIGNEE' ? state.message : undefined)}>
-            <FormSelect id="userId" name="userId" options={executives} placeholder="Choose an executive" required />
+          <Field
+            label="Executive"
+            htmlFor="userId"
+            required
+            error={
+              state.fieldErrors?.userId ?? (state.code === 'INVALID_ASSIGNEE' ? state.message : undefined)
+            }
+          >
+            <FormSelect
+              id="userId"
+              name="userId"
+              options={executives}
+              placeholder="Choose an executive"
+              required
+            />
           </Field>
-          <Field label="Note for the executive" htmlFor="note" hint="Optional" error={state.fieldErrors?.note}>
+          <Field
+            label="Note for the executive"
+            htmlFor="note"
+            hint="Optional"
+            error={state.fieldErrors?.note}
+          >
             <Textarea id="note" name="note" maxLength={500} />
           </Field>
         </>
@@ -169,7 +216,13 @@ export function TransferDialog({
       {(state) => (
         <>
           <Field label="New executive" htmlFor="toUserId" required error={state.fieldErrors?.toUserId}>
-            <FormSelect id="toUserId" name="toUserId" options={executives} placeholder="Choose an executive" required />
+            <FormSelect
+              id="toUserId"
+              name="toUserId"
+              options={executives}
+              placeholder="Choose an executive"
+              required
+            />
           </Field>
           <Field
             label="Reason for the transfer"
@@ -178,7 +231,27 @@ export function TransferDialog({
             hint="At least 10 characters"
             error={state.fieldErrors?.reason}
           >
-            <Textarea id="reason" name="reason" required minLength={10} maxLength={1000} placeholder="e.g. Covers the Pune territory" />
+            <Textarea
+              id="reason"
+              name="reason"
+              required
+              minLength={10}
+              maxLength={1000}
+              placeholder="e.g. Covers the Pune territory"
+            />
+          </Field>
+          <Field
+            label="Remarks"
+            htmlFor="remarks"
+            hint="Optional, kept with the transfer record"
+            error={state.fieldErrors?.remarks}
+          >
+            <Textarea
+              id="remarks"
+              name="remarks"
+              maxLength={1000}
+              placeholder="e.g. Customer prefers calls after 5 pm"
+            />
           </Field>
           <div className="flex items-center gap-2">
             <Checkbox id="transferFollowUps" name="transferFollowUps" defaultChecked />
@@ -244,7 +317,14 @@ export function CompleteFollowUpDialog({ action }: { action: Action }) {
       {(state) => (
         <>
           <Field label="Outcome" htmlFor="outcome" required error={state.fieldErrors?.outcome}>
-            <Textarea id="outcome" name="outcome" required minLength={2} maxLength={2000} placeholder="What happened?" />
+            <Textarea
+              id="outcome"
+              name="outcome"
+              required
+              minLength={2}
+              maxLength={2000}
+              placeholder="What happened?"
+            />
           </Field>
           <Field label="Move the lead to" htmlFor="leadStatus" hint="Optional">
             <FormSelect

@@ -13,6 +13,13 @@ const recordBody = z
     channel: z.enum(['whatsapp', 'email']),
     contact: z.string().trim().min(3).max(254).describe('Phone number (WhatsApp) or e-mail address'),
     status: z.enum(['opted_in', 'opted_out']),
+    note: z
+      .string()
+      .trim()
+      .min(3)
+      .max(300)
+      .optional()
+      .describe('How and when the contact gave it, e.g. "Agreed on a phone call on 28 Nov"'),
     leadId: z.uuid().optional(),
     customerId: z.uuid().optional(),
   })
@@ -82,6 +89,7 @@ export class ConsentsController {
           channel: body.channel,
           status: body.status,
           source: 'manual',
+          note: body.note,
           leadId: body.leadId,
           customerId: body.customerId,
           recordedById: ctx.userId,

@@ -27,6 +27,7 @@ import {
   bankSnapshot,
   DocumentBuilder,
   documentInput,
+  previewInput,
   inputsFromItems,
   partySnapshots,
   sellerSnapshot,
@@ -129,7 +130,12 @@ export class ProformaService {
       quotationId?: string;
     },
   ) {
-    const built = await this.builder.build(tx, ctx.organizationId, input);
+    const built = await this.builder.build(tx, ctx.organizationId, input, {
+      requireActiveCustomer: !input.quotationId,
+      pricing: input.quotationId
+        ? undefined
+        : { ctx, date: localDate(new Date(), ctx.timezone), mode: 'enforce' },
+    });
     const proforma = await tx.proformaInvoice.create({
       data: {
         organizationId: ctx.organizationId,
@@ -157,14 +163,26 @@ export class ProformaService {
     return this.db.run(ctx.organizationId, async (tx) => {
       const before = await this.find(tx, ctx, id);
       this.assertStatus(before, ['draft'], 'Only draft proforma invoices can be edited');
-      const built = await this.builder.build(tx, ctx.organizationId, {
-        customerId: body.customerId ?? before.customerId,
-        placeOfSupplyState:
-          body.placeOfSupplyState ?? (body.customerId ? undefined : before.placeOfSupplyState),
-        items: body.items ?? inputsFromItems(before.items),
-        overallDiscountType: body.overallDiscountType ?? before.overallDiscountType,
-        overallDiscountValue: body.overallDiscountValue ?? before.overallDiscountValue.toString(),
-      });
+      const built = await this.builder.build(
+        tx,
+        ctx.organizationId,
+        {
+          customerId: body.customerId ?? before.customerId,
+          placeOfSupplyState:
+            body.placeOfSupplyState ?? (body.customerId ? undefined : before.placeOfSupplyState),
+          items: body.items ?? inputsFromItems(before.items),
+          overallDiscountType: body.overallDiscountType ?? before.overallDiscountType,
+          overallDiscountValue: body.overallDiscountValue ?? before.overallDiscountValue.toString(),
+        },
+        {
+          pricing: {
+            ctx,
+            date: localDate(new Date(), ctx.timezone),
+            mode: 'enforce',
+            existing: before.items,
+          },
+        },
+      );
       await tx.proformaInvoiceItem.deleteMany({ where: { proformaInvoiceId: id } });
       const after = await tx.proformaInvoice.update({
         where: { id },
@@ -336,7 +354,10 @@ type IdParam = z.infer<typeof idParam>;
 @ApiTags('Proforma invoices')
 @Controller('proforma-invoices')
 export class ProformaController {
-  constructor(private readonly proformas: ProformaService) {}
+  constructor(
+    private readonly proformas: ProformaService,
+    private readonly builder: DocumentBuilder,
+  ) {}
 
   @Get()
   @RequirePermission('proforma.read')
@@ -350,6 +371,14 @@ export class ProformaController {
   @ApiOperation({ summary: 'Create a draft proforma invoice (clearly not a tax invoice)' })
   create(@Ctx() ctx: AuthContext, @Body({ schema: createBody }) body: z.infer<typeof createBody>) {
     return this.proformas.create(ctx, body);
+  }
+
+  @Post('preview')
+  @RequirePermission('proforma.manage')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Calculate GST and totals without saving (for the document builder)' })
+  preview(@Ctx() ctx: AuthContext, @Body({ schema: previewInput }) body: z.infer<typeof previewInput>) {
+    return this.builder.preview(ctx, body);
   }
 
   @Get(':id')

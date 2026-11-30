@@ -1,7 +1,7 @@
 'use client';
 
 import { CircleAlert, CircleCheck, LoaderCircle } from 'lucide-react';
-import type { ComponentProps, ReactNode } from 'react';
+import { startTransition, useActionState, type ComponentProps, type FormEvent, type ReactNode } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -13,8 +13,25 @@ import {
   SelectTrigger as ListboxTrigger,
   SelectValue as ListboxValue,
 } from '@/components/ui/select';
-import type { ActionState } from '@/lib/action-state';
+import { idle, type ActionState } from '@/lib/action-state';
 import { cn } from '@/lib/utils';
+
+/**
+ * Runs a Server Action from a form's submit event. Unlike `<form action>`, React does not clear the
+ * fields afterwards, so people keep what they typed when the server reports a validation error.
+ * Returns the action state, the submit handler and whether the action is running.
+ */
+export function useActionForm(
+  action: (previous: ActionState, form: FormData) => Promise<ActionState>,
+): [ActionState, (event: FormEvent<HTMLFormElement>) => void, boolean] {
+  const [state, dispatch, pending] = useActionState(action, idle);
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    startTransition(() => dispatch(data));
+  };
+  return [state, onSubmit, pending];
+}
 
 /** A labelled form control with an optional hint and the API's validation message. */
 export function Field({
@@ -118,10 +135,16 @@ export function FormSelect({
   );
 }
 
-export function SubmitButton({ children, ...props }: ComponentProps<typeof Button>) {
-  const { pending } = useFormStatus();
+/** Submit button with a spinner; `pending` comes from useActionForm (or from a plain `<form action>`). */
+export function SubmitButton({
+  children,
+  pending: pendingProp,
+  ...props
+}: ComponentProps<typeof Button> & { pending?: boolean }) {
+  const status = useFormStatus();
+  const pending = pendingProp ?? status.pending;
   return (
-    <Button type="submit" disabled={pending || props.disabled} {...props}>
+    <Button type="submit" disabled={pending || props.disabled} aria-busy={pending || undefined} {...props}>
       {pending ? <LoaderCircle className="animate-spin" data-icon="inline-start" /> : null}
       {children}
     </Button>
@@ -141,7 +164,11 @@ export function FormMessage({ state }: { state: ActionState }) {
         state.ok ? 'bg-success/10 text-success' : 'bg-destructive/10 text-destructive',
       )}
     >
-      {state.ok ? <CircleCheck className="mt-0.5 size-4 shrink-0" /> : <CircleAlert className="mt-0.5 size-4 shrink-0" />}
+      {state.ok ? (
+        <CircleCheck className="mt-0.5 size-4 shrink-0" />
+      ) : (
+        <CircleAlert className="mt-0.5 size-4 shrink-0" />
+      )}
       {state.message}
     </p>
   );

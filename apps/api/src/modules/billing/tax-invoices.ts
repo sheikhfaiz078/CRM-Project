@@ -26,6 +26,7 @@ import { LeadsService } from '../leads/leads.service';
 import {
   DocumentBuilder,
   documentInput,
+  previewInput,
   inputsFromItems,
   partySnapshots,
   sellerSnapshot,
@@ -71,6 +72,18 @@ const include = {
     select: { id: true, receiptNumber: true, amount: true, paidOn: true, method: true, status: true },
     orderBy: { paidOn: 'asc' as const },
   },
+  gstNotes: {
+    select: {
+      id: true,
+      noteType: true,
+      noteNumber: true,
+      noteDate: true,
+      reason: true,
+      status: true,
+      grandTotal: true,
+    },
+    orderBy: { createdAt: 'asc' as const },
+  },
 } satisfies Prisma.TaxInvoiceInclude;
 
 function columns(built: BuiltDocument) {
@@ -84,12 +97,21 @@ function columns(built: BuiltDocument) {
   };
 }
 
+/** What the customer owes for an invoice: its total plus debit notes minus credit notes. */
+export function netReceivable(
+  invoice: Pick<TaxInvoice, 'grandTotal' | 'creditTotal' | 'debitTotal'>,
+): Prisma.Decimal {
+  return invoice.grandTotal.plus(invoice.debitTotal).minus(invoice.creditTotal);
+}
+
 export function paymentStatusFor(
   amountPaid: Prisma.Decimal,
-  grandTotal: Prisma.Decimal,
+  receivable: Prisma.Decimal,
 ): TaxInvoice['paymentStatus'] {
+  // Fully credited invoices owe nothing.
+  if (receivable.lte(0)) return 'paid';
   if (amountPaid.lte(0)) return 'unpaid';
-  return amountPaid.gte(grandTotal) ? 'paid' : 'partial';
+  return amountPaid.gte(receivable) ? 'paid' : 'partial';
 }
 
 @Injectable()
@@ -158,7 +180,11 @@ export class TaxInvoicesService {
       proformaInvoiceId?: string;
     },
   ) {
-    const built = await this.builder.build(tx, ctx.organizationId, input);
+    const converted = Boolean(input.quotationId || input.proformaInvoiceId);
+    const built = await this.builder.build(tx, ctx.organizationId, input, {
+      requireActiveCustomer: !converted,
+      pricing: converted ? undefined : { ctx, date: localDate(new Date(), ctx.timezone), mode: 'enforce' },
+    });
     const invoice = await tx.taxInvoice.create({
       data: {
         organizationId: ctx.organizationId,
@@ -185,14 +211,26 @@ export class TaxInvoicesService {
     return this.db.run(ctx.organizationId, async (tx) => {
       const before = await this.find(tx, ctx, id);
       this.assertDraft(before);
-      const built = await this.builder.build(tx, ctx.organizationId, {
-        customerId: body.customerId ?? before.customerId,
-        placeOfSupplyState:
-          body.placeOfSupplyState ?? (body.customerId ? undefined : before.placeOfSupplyState),
-        items: body.items ?? inputsFromItems(before.items),
-        overallDiscountType: body.overallDiscountType ?? before.overallDiscountType,
-        overallDiscountValue: body.overallDiscountValue ?? before.overallDiscountValue.toString(),
-      });
+      const built = await this.builder.build(
+        tx,
+        ctx.organizationId,
+        {
+          customerId: body.customerId ?? before.customerId,
+          placeOfSupplyState:
+            body.placeOfSupplyState ?? (body.customerId ? undefined : before.placeOfSupplyState),
+          items: body.items ?? inputsFromItems(before.items),
+          overallDiscountType: body.overallDiscountType ?? before.overallDiscountType,
+          overallDiscountValue: body.overallDiscountValue ?? before.overallDiscountValue.toString(),
+        },
+        {
+          pricing: {
+            ctx,
+            date: localDate(new Date(), ctx.timezone),
+            mode: 'enforce',
+            existing: before.items,
+          },
+        },
+      );
       await tx.taxInvoiceItem.deleteMany({ where: { taxInvoiceId: id } });
       const after = await tx.taxInvoice.update({
         where: { id },
@@ -389,6 +427,12 @@ export class TaxInvoicesService {
       if (before.amountPaid.gt(0)) {
         throw conflict('INVOICE_HAS_PAYMENTS', 'Void the payments recorded against this invoice first');
       }
+      if (before.gstNotes.some((note) => note.status === 'issued')) {
+        throw conflict(
+          'INVOICE_HAS_NOTES',
+          'Cancel the credit and debit notes raised against this invoice first',
+        );
+      }
       const after = await tx.taxInvoice.update({
         where: { id },
         data: {
@@ -434,12 +478,16 @@ export class TaxInvoicesService {
   }
 
   private present<
-    T extends Pick<TaxInvoice, 'status' | 'paymentStatus' | 'dueDate' | 'grandTotal' | 'amountPaid'>,
+    T extends Pick<
+      TaxInvoice,
+      'status' | 'paymentStatus' | 'dueDate' | 'grandTotal' | 'amountPaid' | 'creditTotal' | 'debitTotal'
+    >,
   >(invoice: T, today: Date) {
     return {
       ...invoice,
+      netTotal: netReceivable(invoice).toFixed(2),
       balanceDue:
-        invoice.status === 'issued' ? invoice.grandTotal.minus(invoice.amountPaid).toFixed(2) : '0.00',
+        invoice.status === 'issued' ? netReceivable(invoice).minus(invoice.amountPaid).toFixed(2) : '0.00',
       isOverdue:
         invoice.status === 'issued' &&
         invoice.paymentStatus !== 'paid' &&
@@ -454,7 +502,10 @@ type IdParam = z.infer<typeof idParam>;
 @ApiTags('GST tax invoices')
 @Controller('tax-invoices')
 export class TaxInvoicesController {
-  constructor(private readonly invoices: TaxInvoicesService) {}
+  constructor(
+    private readonly invoices: TaxInvoicesService,
+    private readonly builder: DocumentBuilder,
+  ) {}
 
   @Get()
   @RequirePermission('invoice.read')
@@ -470,6 +521,14 @@ export class TaxInvoicesController {
   @ApiOperation({ summary: 'Create a draft tax invoice (numbered when issued)' })
   create(@Ctx() ctx: AuthContext, @Body({ schema: createBody }) body: z.infer<typeof createBody>) {
     return this.invoices.create(ctx, body);
+  }
+
+  @Post('preview')
+  @RequirePermission('invoice.manage')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Calculate GST and totals without saving (for the document builder)' })
+  preview(@Ctx() ctx: AuthContext, @Body({ schema: previewInput }) body: z.infer<typeof previewInput>) {
+    return this.builder.preview(ctx, body);
   }
 
   @Get(':id')

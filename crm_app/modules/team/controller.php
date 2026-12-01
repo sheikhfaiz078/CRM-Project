@@ -27,6 +27,8 @@ final class TeamController extends Controller
         if (!Auth::can('team.performance') && !Auth::can('users.manage')) {
             $w .= ' AND u.id = ?';
             $p[] = Auth::id();
+        } elseif (!Auth::can('users.manage') && !Auth::can('leads.view_all')) {
+            $w .= ' AND u.id IN (' . DB::in(Scope::team(), $p) . ')';   // managers and team leaders: their own team
         }
         $users = DB::all("SELECT u.*, r.name role_name, r.slug role_slug, m.name manager FROM users u JOIN roles r ON r.id = u.role_id LEFT JOIN users m ON m.id = u.reports_to WHERE $w ORDER BY u.is_active DESC, r.id, u.name", $p);
         $stats = TeamStats::forUsers(array_map(fn($u) => (int)$u['id'], $users), $from, $to);
@@ -37,7 +39,9 @@ final class TeamController extends Controller
     {
         Auth::require('team.performance');
         [$from, $to, $key] = $this->range();
-        $users = DB::all("SELECT u.id, u.name FROM users u JOIN roles r ON r.id = u.role_id WHERE u.is_active = 1 AND r.slug IN ('sales_executive','sales_manager') ORDER BY u.name");
+        $p = [];
+        $team = Auth::can('leads.view_all') ? '' : ' AND u.id IN (' . DB::in(Scope::team(), $p) . ')';
+        $users = DB::all("SELECT u.id, u.name FROM users u JOIN roles r ON r.id = u.role_id WHERE u.is_active = 1 AND r.slug IN ('sales_executive','team_leader','sales_manager')$team ORDER BY u.name", $p);
         $stats = TeamStats::forUsers(array_map(fn($u) => (int)$u['id'], $users), $from, $to);
         $this->render('team/performance', ['users' => $users, 'stats' => $stats, 'from' => $from, 'to' => $to, 'key' => $key], ['title' => 'Team performance', 'active' => 'team', 'charts' => true]);
     }
@@ -47,6 +51,9 @@ final class TeamController extends Controller
         $u = DB::row('SELECT u.*, r.name role_name, m.name manager FROM users u JOIN roles r ON r.id = u.role_id LEFT JOIN users m ON m.id = u.reports_to WHERE u.id = ?', [$this->id()]) ?? abort(404);
         if ((int)$u['id'] !== Auth::id()) {
             Auth::require('team.performance', 'users.manage');
+            if (!Auth::can('users.manage') && !Scope::inMyTeam((int)$u['id'])) {
+                abort(404, 'This person is not in your team.');
+            }
         }
         [$from, $to, $key] = $this->range();
         $this->render('team/view', [
@@ -67,7 +74,7 @@ final class TeamController extends Controller
         if (!Auth::isSuperAdmin()) {
             unset($roles[1]);
         }
-        $this->modal('team/_form', ['u' => $u, 'roles' => $roles, 'managers' => DB::pairs("SELECT u.id, u.name FROM users u JOIN roles r ON r.id = u.role_id WHERE u.is_active = 1 AND r.slug IN ('super_admin','admin','sales_manager','operations_manager','accounts_manager') ORDER BY u.name")]);
+        $this->modal('team/_form', ['u' => $u, 'roles' => $roles, 'managers' => DB::pairs("SELECT u.id, u.name FROM users u JOIN roles r ON r.id = u.role_id WHERE u.is_active = 1 AND r.slug IN ('super_admin','admin','sales_manager','team_leader','operations_manager','accounts_manager') ORDER BY u.name")]);
     }
 
     public function save(): void
@@ -79,7 +86,7 @@ final class TeamController extends Controller
         $v = new Validator();
         $d = [
             'name' => input_str('name', 120), 'email' => ($e = input_str('email', 150)) ? strtolower($e) : null, 'phone' => input_str('phone', 20),
-            'role_id' => input_int('role_id'), 'designation' => input_str('designation', 80), 'department' => input_str('department', 80),
+            'role_id' => input_int('role_id'), 'designation' => input_str('designation', 80), 'department' => input_str('department', 80), 'territory' => input_str('territory', 200),
             'joining_date' => input_date('joining_date'), 'reports_to' => input_int('reports_to'), 'in_round_robin' => input('in_round_robin') ? 1 : 0,
             'is_active' => input('is_active') ? 1 : 0,
         ];
@@ -95,6 +102,8 @@ final class TeamController extends Controller
         }
         if ($id && $d['reports_to'] === $id) {
             $v->add('reports_to', 'A user cannot report to themselves.');
+        } elseif ($id && $d['reports_to'] && in_array((int)$d['reports_to'], Scope::team($id), true)) {
+            $v->add('reports_to', 'This person already reports to this user (directly or through someone else).');
         }
         $pw = (string)($_POST['password'] ?? '');
         if (!$id || $pw !== '') {

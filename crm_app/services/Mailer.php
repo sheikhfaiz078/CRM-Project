@@ -30,7 +30,7 @@ final class Mailer
             'Content-Type: text/html; charset=UTF-8',
             'From: "' . $fromName . '" <' . $fromEmail . '>',
             'Reply-To: ' . $fromEmail,
-            'X-Mailer: GymSalesCRM',
+            'X-Mailer: AvonFitnessCRM',
         ];
         $encodedSubject = '=?UTF-8?B?' . base64_encode($subject) . '?=';
         if (!@mail($to, $encodedSubject, $body, implode("\r\n", $headers), '-f' . $fromEmail)) {

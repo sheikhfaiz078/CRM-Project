@@ -9,6 +9,7 @@ final class App
         'auth' => ['login', 'forgot', 'reset'],
         'share' => ['quote'],
         'hooks' => ['meta', 'whatsapp', 'lead'],
+        'qr' => ['go'],
     ];
 
     /** Routes that skip CSRF (third-party webhooks, verified separately). */
@@ -34,6 +35,11 @@ final class App
 
         $route = self::route();
         $route = self::ALIASES[$route] ?? $route;
+        // Short QR links: /q/CODE opens the public enquiry form of that QR code.
+        if (preg_match('#^q/([A-Za-z0-9]{6,16})$#', $route, $m)) {
+            $_GET['c'] = $m[1];
+            $route = 'qr/go';
+        }
         $parts = explode('/', $route);
         $module = strtolower($parts[0] ?? 'dashboard');
         $action = strtolower(str_replace('-', '_', $parts[1] ?? 'index'));

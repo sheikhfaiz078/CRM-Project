@@ -3,7 +3,7 @@
  * URL trigger for the scheduled jobs, for hosting plans or external cron
  * services that can only call a URL. Requires the secret cron_key from
  * crm_app/config/config.php:  https://crm.example.com/cron.php?key=...
- * Prefer the CLI cron (crm_app/cron/reminders.php) when available.
+ * Prefer the CLI cron (crm_app/cron/run-job.php due) when available. Runs every job that is due.
  */
 declare(strict_types=1);
 
@@ -26,4 +26,4 @@ if ($expected === '' || strlen($expected) < 16 || !hash_equals($expected, $key))
     http_response_code(403);
     exit('Forbidden');
 }
-echo json_encode(CronRunner::run());
+echo json_encode(Jobs::runDue());

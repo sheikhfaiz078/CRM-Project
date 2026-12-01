@@ -1,18 +1,19 @@
-/* Printable A4 documents (quotation, order, invoice, receipt). Token-based like the app theme. */
+/* Printable A4 documents (quotation, order, invoice, receipt). Token-based like the app theme.
+   Avon Fitness colours: black #111111 headings, red #ED1C24 accents, Roboto. */
 :root {
-  --d-ink: #292720;
-  --d-body: #4F4B43;
-  --d-muted: #8F8A80;
-  --d-line: #E9E1D5;
-  --d-soft: #F8F5EF;
-  --d-soft-2: #F1EBDD;
-  --d-accent: #B99B72;
-  --d-accent-ink: #7D6240;
+  --d-ink: #111111;
+  --d-body: #3F3F46;
+  --d-muted: #6B7280;
+  --d-line: #E5E7EB;
+  --d-soft: #F7F7F8;
+  --d-soft-2: #F4F4F5;
+  --d-accent: #ED1C24;
+  --d-accent-ink: #C8161D;
   --d-paper: #FFFFFF;
-  --d-stage: #ECE6DA;
-  --d-on-ink: #FBF8F2;
-  --d-font: 'Manrope', 'Segoe UI', Arial, sans-serif;
-  --d-display: 'Fraunces', Georgia, serif;
+  --d-stage: #E4E4E7;
+  --d-on-ink: #FFFFFF;
+  --d-font: 'Roboto', 'Segoe UI', Arial, sans-serif;
+  --d-display: 'Roboto', 'Segoe UI', Arial, sans-serif;
   --d-page-w: 210mm;
   --d-page-h: 297mm;
   --d-pad: 14mm;
@@ -58,11 +59,11 @@ body { margin: 0; background: var(--d-stage); font-family: var(--d-font); color:
 .d-head { display: flex; justify-content: space-between; gap: var(--d-sp-8); padding-bottom: var(--d-sp-7); border-bottom: var(--d-rule) solid var(--d-ink); }
 .d-brand { display: flex; gap: var(--d-sp-6); align-items: flex-start; }
 .d-brand img { width: var(--d-logo); height: var(--d-logo); object-fit: contain; }
-.d-brand h1 { font-family: var(--d-display); font-size: var(--d-fs-xl); color: var(--d-ink); margin: 0 0 var(--d-sp-1); font-weight: 600; letter-spacing: -.01em; }
+.d-brand h1 { font-family: var(--d-display); font-size: var(--d-fs-xl); color: var(--d-ink); margin: 0 0 var(--d-sp-1); font-weight: 800; letter-spacing: -.01em; }
 .d-brand .tag { color: var(--d-accent-ink); font-size: var(--d-fs-sm); text-transform: uppercase; letter-spacing: .12em; font-weight: 700; margin-bottom: var(--d-sp-2); }
 .d-brand p { margin: 0; font-size: var(--d-fs-sm); color: var(--d-body); }
 .d-title { text-align: right; }
-.d-title h2 { font-family: var(--d-display); font-size: var(--d-fs-2xl); margin: 0 0 var(--d-sp-4); color: var(--d-ink); font-weight: 600; letter-spacing: .02em; }
+.d-title h2 { font-family: var(--d-display); font-size: var(--d-fs-2xl); margin: 0 0 var(--d-sp-4); color: var(--d-ink); font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: -.01em; }
 .d-meta { border-collapse: collapse; margin-left: auto; font-size: var(--d-fs); }
 .d-meta td { padding: var(--d-sp-1) 0 var(--d-sp-1) var(--d-sp-6); }
 .d-meta td:first-child { color: var(--d-muted); }

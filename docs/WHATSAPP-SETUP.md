@@ -24,8 +24,8 @@ GymSales CRM uses the **official WhatsApp Business Platform (Cloud API)** from M
 2. A **phone number for WhatsApp Business API**. It must not be active in the WhatsApp or WhatsApp Business *app* at the moment you register it (delete the app account on that number first, or use a new number).
 3. In WhatsApp Manager → *Payment methods*, add a card. Meta charges per template message (marketing / utility); replies inside 24 hours of the customer's message are free. Check current Indian prices in WhatsApp Manager.
 4. The CRM must open on **https** (Hostinger → SSL → Force HTTPS), because Meta only sends messages to https addresses.
-5. Cron set to **every 5 minutes** (Hostinger → Advanced → Cron jobs):
-   `/usr/bin/php /home/uXXXXXXXXX/domains/yourdomain.com/crm_app/cron/reminders.php`
+5. Cron set up as in [HOSTINGER_CRON_SETUP.md](HOSTINGER_CRON_SETUP.md) (v1.2.0: `crm_app/cron/run-job.php due` every minute; older installs used `reminders.php` every 5 minutes).
+   First-call overdue alerts to team leaders and managers: see [WHATSAPP_SETUP.md](WHATSAPP_SETUP.md).
 
 ## 1. Install the update
 

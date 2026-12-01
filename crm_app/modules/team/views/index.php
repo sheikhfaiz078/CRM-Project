@@ -18,7 +18,7 @@
       <tbody>
       <?php foreach ($users as $u): $m = $stats[(int)$u['id']]; ?>
         <tr class="<?= $u['is_active'] ? '' : 'text-body-secondary' ?>">
-          <td data-label="Employee"><div class="d-flex align-items-center gap-2"><?= avatar($u['name']) ?><div class="min-w-0"><a class="cell-title" href="<?= e(url('team/view', ['id' => $u['id'], 'range' => $key, 'from' => $from, 'to' => $to])) ?>"><?= e($u['name']) ?></a><span class="cell-sub"><?= e($u['employee_code'] ?? '') ?> · <?= e($u['designation'] ?? '') ?><?= $u['in_round_robin'] ? ' · <i class="fa-solid fa-rotate" title="In round-robin pool"></i>' : '' ?></span></div></div></td>
+          <td data-label="Employee"><div class="d-flex align-items-center gap-2"><?= avatar($u['name']) ?><div class="min-w-0"><a class="cell-title" href="<?= e(url('team/view', ['id' => $u['id'], 'range' => $key, 'from' => $from, 'to' => $to])) ?>"><?= e($u['name']) ?></a><span class="cell-sub"><?= e($u['employee_code'] ?? '') ?> · <?= e($u['designation'] ?? '') ?><?= !empty($u['territory']) ? ' · ' . e($u['territory']) : '' ?><?= $u['in_round_robin'] ? ' · <i class="fa-solid fa-rotate" title="In round-robin pool"></i>' : '' ?></span></div></div></td>
           <td data-label="Role"><?= e($u['role_name']) ?><?= $u['is_active'] ? '' : ' <span class="badge-soft tone-muted">Inactive</span>' ?></td>
           <td data-label="Assigned" class="num"><?= num($m['assigned']) ?></td>
           <td data-label="Contacted" class="num"><?= num($m['contacted']) ?></td>

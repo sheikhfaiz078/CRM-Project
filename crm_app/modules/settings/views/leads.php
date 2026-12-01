@@ -9,17 +9,48 @@
     <div class="col-md-6"><label class="form-label">New lead assignment</label>
       <select name="assignment_mode" class="form-select"><?= options(['manual' => 'Manual (by a manager)', 'round_robin' => 'Automatic round-robin across the pool below'], $s('assignment_mode')) ?></select></div>
     <div class="col-md-6"><label class="form-label">Sign-out after inactivity (minutes)</label><input name="session_timeout_min" class="form-control" value="<?= e($s('session_timeout_min')) ?>" inputmode="numeric"></div>
+  </div>
+  <h6 class="small-caps mt-4 mb-2">First call</h6>
+  <div class="row g-3">
+    <div class="col-md-4"><label class="form-label" for="slaH">First call must be made within (hours)</label>
+      <input id="slaH" name="first_call_sla_hours" class="form-control" value="<?= e(setting('first_call_sla_hours', '24')) ?>" inputmode="numeric">
+      <div class="form-text">Any recorded call attempt counts, even if the customer did not answer.</div></div>
+    <div class="col-md-4"><label class="form-label" for="slaR">When a lead is given to someone else</label>
+      <select id="slaR" name="sla_on_reassign" class="form-select"><?= options(['restart' => 'New owner gets a fresh deadline', 'keep' => 'Fresh deadline only if nobody has called yet'], setting('sla_on_reassign', 'restart')) ?></select></div>
+    <div class="col-md-4"><label class="form-label d-block">Overdue alerts</label>
+      <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="sla_alert_admins" value="1" id="slaA"<?= checked(setting('sla_alert_admins', '0')) ?>><label class="form-check-label" for="slaA">Also alert admins (global alerts)</label></div>
+      <div class="form-text">The executive's team leader and manager are always alerted.</div></div>
   </div></div>
   <div class="card-footer text-end"><button class="btn btn-primary" type="submit">Save rules</button></div>
 </form>
 
 <form class="card mb-4" method="post" action="<?= e(url('settings/pool-save')) ?>" data-ajax>
   <?= csrf_field() ?>
-  <div class="card-header"><h6>Round-robin pool</h6><span class="sub">Leads are distributed in turn to the people ticked here</span></div>
-  <div class="card-body"><div class="row g-2">
-    <?php foreach ($pool as $u): ?><div class="col-md-4"><div class="form-check"><input class="form-check-input" type="checkbox" name="pool[]" value="<?= (int)$u['id'] ?>" id="pool<?= (int)$u['id'] ?>"<?= checked($u['in_round_robin']) ?>><label class="form-check-label" for="pool<?= (int)$u['id'] ?>"><?= e($u['name']) ?> <small class="text-body-secondary">· <?= e($u['role']) ?></small></label></div></div><?php endforeach; ?>
-  </div></div>
-  <div class="card-footer text-end"><button class="btn btn-primary" type="submit">Save pool</button></div>
+  <div class="card-header"><h6>Lead distribution</h6><span class="sub">One round-robin for every source: website, QR, Facebook, Instagram, WhatsApp, import and API</span></div>
+  <div class="table-responsive"><table class="table align-middle mb-0">
+    <thead><tr><th>Person</th><th>Reports to</th><th class="text-center">Gets leads</th><th class="text-center">Paused</th><th>Daily limit</th><th class="num">Today</th></tr></thead>
+    <tbody><?php foreach ($pool as $u): $uid = (int)$u['id']; ?><tr>
+      <td data-label="Person"><?= e($u['name']) ?> <small class="text-body-secondary d-block"><?= e($u['role']) ?></small></td>
+      <td data-label="Reports to" class="small"><?= e($u['manager'] ?? '—') ?></td>
+      <td data-label="Gets leads" class="text-center"><input class="form-check-input" type="checkbox" name="pool[]" value="<?= $uid ?>"<?= checked($u['in_round_robin']) ?> aria-label="<?= e($u['name']) ?> receives leads"></td>
+      <td data-label="Paused" class="text-center"><input class="form-check-input" type="checkbox" name="paused[]" value="<?= $uid ?>"<?= checked($u['lead_paused']) ?> aria-label="Pause <?= e($u['name']) ?>"></td>
+      <td data-label="Daily limit"><input name="limit[<?= $uid ?>]" class="form-control form-control-sm input-narrow" value="<?= e((string)($u['daily_lead_limit'] ?? '')) ?>" inputmode="numeric" placeholder="No limit" aria-label="Daily lead limit for <?= e($u['name']) ?>"></td>
+      <td data-label="Today" class="num"><?= num($u['today']) ?></td>
+    </tr><?php endforeach; ?></tbody>
+  </table></div>
+  <div class="card-body border-top">
+    <h6 class="small-caps mb-2">Send a source to one team</h6>
+    <p class="small text-body-secondary mb-3">Leave on “Everyone” to share leads across all ticked people. Pick a team leader or manager to give that source only to the ticked people in their team.</p>
+    <div class="row g-2">
+      <?php foreach ($sources as $src): if (!(int)$src['is_active']) { continue; } ?>
+      <div class="col-md-6 col-xl-4"><label class="form-label small mb-1" for="rt<?= (int)$src['id'] ?>"><?= e($src['name']) ?></label>
+        <select id="rt<?= (int)$src['id'] ?>" name="route[<?= (int)$src['id'] ?>]" class="form-select form-select-sm"><option value="0">Everyone</option><?= options($heads, (string)setting('dist_pool_' . $src['id'], '0')) ?></select></div>
+      <?php endforeach; ?>
+    </div>
+    <?php if ($counters): ?><p class="small text-body-secondary mt-3 mb-0">Last lead went to:
+      <?= implode(' · ', array_map(fn($k, $c) => e(($k === 'all' ? 'Everyone' : ($heads[(int)substr($k, 5)] ?? $k)) . ': ' . ($c['last_name'] ?? '—') . ' (' . num($c['assigned']) . ' total)'), array_keys($counters), $counters)) ?></p><?php endif; ?>
+  </div>
+  <div class="card-footer text-end"><button class="btn btn-primary" type="submit">Save distribution</button></div>
 </form>
 
 <div class="row g-4">

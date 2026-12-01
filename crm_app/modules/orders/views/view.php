@@ -26,6 +26,7 @@ $short = array_filter($stock, fn($s) => (float)$s['on_hand'] < (float)$s['qty'])
           <li><a class="dropdown-item" href="#" data-modal="<?= e(url('services/delivery-form', ['order_id' => $id])) ?>" data-modal-size="lg"><i class="fa-solid fa-truck"></i> Schedule delivery</a></li>
           <li><a class="dropdown-item" href="#" data-modal="<?= e(url('services/installation-form', ['order_id' => $id])) ?>" data-modal-size="lg"><i class="fa-solid fa-screwdriver-wrench"></i> Schedule installation</a></li>
         <?php endif; ?>
+        <?php if (!$cancelled && Auth::can('invoices.create')): ?><li><a class="dropdown-item" href="#" data-modal="<?= e(url('payments/proforma-form', ['order_id' => $id])) ?>"><i class="fa-solid fa-file-invoice"></i> Issue proforma invoice</a></li><?php endif; ?>
         <?php if (!$cancelled && !$invoice && Auth::can('invoices.create')): ?><li><a class="dropdown-item" href="#" data-modal="<?= e(url('payments/invoice-form', ['order_id' => $id])) ?>"><i class="fa-solid fa-receipt"></i> Generate tax invoice</a></li><?php endif; ?>
         <?php if (Auth::can('tasks.manage')): ?><li><a class="dropdown-item" href="#" data-modal="<?= e(url('tasks/form', ['related_type' => 'order', 'related_id' => $id])) ?>"><i class="fa-solid fa-list-check"></i> Add task</a></li><?php endif; ?>
         <?php if (!$cancelled && $o['status'] !== 'closed' && Auth::can('orders.cancel')): ?><li><hr class="dropdown-divider"></li><li><a class="dropdown-item text-danger" href="#" data-modal="<?= e(url('orders/cancel-form', ['id' => $id])) ?>"><i class="fa-solid fa-ban"></i> Cancel order</a></li><?php endif; ?>
@@ -88,6 +89,8 @@ $short = array_filter($stock, fn($s) => (float)$s['on_hand'] < (float)$s['qty'])
           <td class="col-actions"><?php if (!$void && Auth::can('payments.void')): ?><button class="icon-btn danger" data-post="<?= e(url('payments/void')) ?>" data-params='<?= e(json_encode(['id' => $p['id']])) ?>' data-prompt="Reason for voiding (recorded in the audit log)" data-confirm-title="Void payment <?= e($p['receipt_number']) ?>" data-danger title="Void"><i class="fa-solid fa-ban"></i></button><?php endif; ?></td>
         </tr><?php endforeach; ?></tbody>
       </table></div><?php endif; ?>
+      <?php if ($proformas): ?><div class="card-footer small">Proforma invoices:
+        <?php foreach ($proformas as $pf): ?><a class="me-2" href="<?= e(url('payments/proforma', ['id' => $pf['id']])) ?>" target="_blank"><?= e($pf['proforma_number']) ?></a><?= $pf['status'] === 'cancelled' ? '<span class="badge-soft tone-muted me-2">Cancelled</span>' : '' ?><?php endforeach; ?></div><?php endif; ?>
       <?php if ($cancelledInvoices): ?><div class="card-footer small text-body-secondary">Cancelled invoices: <?= e(implode(', ', array_map(fn($i) => $i['invoice_number'], $cancelledInvoices))) ?></div><?php endif; ?>
     </div>
 

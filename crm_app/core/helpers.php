@@ -147,7 +147,12 @@ function absolute_url(string $route = '', array $query = []): string
 
 function asset(string $path): string
 {
-    return base_path() . '/assets/' . ltrim($path, '/') . '?v=' . APP_VERSION;
+    // Version by file date as well as release, so browsers and the Hostinger CDN fetch an edited file at once.
+    $path = ltrim($path, '/');
+    $root = PUBLIC_ROOT !== '' ? PUBLIC_ROOT : (string)config('public_path', '');
+    $file = rtrim($root, '/\\') . '/assets/' . $path;
+    $stamp = $root !== '' && is_file($file) ? '.' . filemtime($file) : '';
+    return base_path() . '/assets/' . $path . '?v=' . APP_VERSION . $stamp;
 }
 
 function public_upload_url(?string $path): string
@@ -215,10 +220,12 @@ function abort(int $code, string $message = ''): never
 {
     $titles = [403 => 'Access denied', 404 => 'Not found', 405 => 'Method not allowed', 419 => 'Session expired', 401 => 'Please sign in'];
     $message = $message ?: ($code === 403 ? 'You do not have permission to open this page.' : ($titles[$code] ?? 'Error'));
+    // 419 is not a standard HTTP status: Apache and some proxies turn it into a 500 error page.
+    $http = $code === 419 ? 403 : $code;
     if (is_ajax()) {
-        json_response(['ok' => false, 'message' => $message], $code);
+        json_response(['ok' => false, 'message' => $message, 'expired' => $code === 419], $http);
     }
-    http_response_code($code);
+    http_response_code($http);
     $title = $titles[$code] ?? 'Error';
     if (Auth::check()) {
         render_view(APP_ROOT . '/views/errors/error.php', compact('code', 'title', 'message'), 'app', ['title' => $title]);
@@ -693,9 +700,15 @@ function users_list(bool $activeOnly = true, ?array $roleSlugs = null): array
     return DB::pairs($sql . ' ORDER BY u.name', $p);
 }
 
+/** People leads and documents can be assigned to: everyone for admins, otherwise the user's own team. */
 function sales_users(): array
 {
-    return users_list(true, ['super_admin', 'admin', 'sales_manager', 'sales_executive']);
+    $all = users_list(true, ['super_admin', 'admin', 'sales_manager', 'team_leader', 'sales_executive']);
+    if (!Auth::check() || Auth::can('leads.view_all')) {
+        return $all;
+    }
+    $team = Scope::team();
+    return array_filter($all, fn($id) => in_array((int)$id, $team, true), ARRAY_FILTER_USE_KEY);
 }
 
 /** Encrypt / decrypt small secrets (API credentials) with the app key. */
@@ -729,7 +742,7 @@ function activity_icon(string $type): string
         'call' => 'fa-phone', 'whatsapp' => 'fa-comment-dots', 'email' => 'fa-envelope', 'followup' => 'fa-calendar-check',
         'quotation' => 'fa-file-invoice', 'order' => 'fa-box', 'invoice' => 'fa-receipt', 'payment' => 'fa-indian-rupee-sign',
         'conversion' => 'fa-handshake', 'attachment' => 'fa-paperclip', 'duplicate' => 'fa-clone', 'updated' => 'fa-pen',
-        'service' => 'fa-screwdriver-wrench', 'task' => 'fa-list-check',
+        'service' => 'fa-screwdriver-wrench', 'task' => 'fa-list-check', 'sla' => 'fa-stopwatch',
     ][$type] ?? 'fa-circle';
 }
 
@@ -749,7 +762,7 @@ function company_logo_url(): string
     if ($logo !== '' && ($root === '' || is_file(rtrim($root, '/\\') . '/' . $logo))) {
         return public_upload_url($logo);
     }
-    return base_path() . '/assets/images/logo.svg';
+    return base_path() . '/assets/images/avon-fitness-logo.png';
 }
 
 function state_name(?string $code): string

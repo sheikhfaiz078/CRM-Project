@@ -66,12 +66,46 @@
           set('unit_price', price); set('gst_rate', gstKey(d.gst));
           tr.querySelector('[data-stock]').textContent = d.available + ' available in stock';
           this.clear(true);
+          // Retail list: take the best pricing-rule price for this customer and quantity.
+          tr.dataset.autoPrice = tier === 'price' ? '1' : '0';
+          if (tier === 'price') rulePrice(tr);
           recalc();
         }
       });
     }
     return tr;
   }
+
+  // ---- pricing rules: best price for the chosen customer/lead and quantity ----
+  function target() {
+    var c = form.querySelector('[name="customer_id"]'), l = form.querySelector('[name="lead_id"]');
+    return { customer_id: c ? c.value : '', lead_id: l ? l.value : '' };
+  }
+  function rulePrice(tr) {
+    var g = function (f) { return tr.querySelector('[data-f="' + f + '"]').value; };
+    var pid = g('product_id');
+    if (!pid || !window.__qbLookup.price) return;
+    var t = target();
+    var q = 'product_id=' + encodeURIComponent(pid) + '&qty=' + encodeURIComponent(g('qty') || '1')
+      + '&customer_id=' + encodeURIComponent(t.customer_id) + '&lead_id=' + encodeURIComponent(t.lead_id);
+    App.request(window.__qbLookup.price + (window.__qbLookup.price.indexOf('?') > -1 ? '&' : '?') + q).then(function (j) {
+      if (!j || !j.ok || tr.dataset.autoPrice !== '1') return;
+      tr.querySelector('[data-f="unit_price"]').value = String(Number(j.price));
+      var limits = [j.min != null ? 'min ' + money(j.min) : '', j.max != null ? 'max ' + money(j.max) : ''].filter(Boolean).join(', ');
+      tr.querySelector('[data-price-note]').textContent = (j.rule ? j.reason + ' (list ' + money(j.list) + ')' : 'List price') + (limits ? ' · allowed ' + limits : '');
+      recalc();
+    }, function () {});
+  }
+  var qtyTimers = new WeakMap();
+  tbody.addEventListener('input', function (e) {
+    var tr = e.target.closest('tr');
+    if (!tr) return;
+    if (e.target.matches('[data-f="unit_price"]')) { tr.dataset.autoPrice = '0'; tr.querySelector('[data-price-note]').textContent = 'Price entered by hand'; }
+    if (e.target.matches('[data-f="qty"]') && tr.dataset.autoPrice === '1') {
+      clearTimeout(qtyTimers.get(tr));
+      qtyTimers.set(tr, setTimeout(function () { rulePrice(tr); }, 350));
+    }
+  });
 
   // ---- local calculation (mirror of Gst::calculate, integer paise) ----
   function localCalc() {
@@ -140,6 +174,12 @@
           if (!j || !j.ok) { badge.innerHTML = '<span class="text-danger">Could not verify totals.</span>'; return; }
           paint(j.totals, j.supply_type);
           var rows = tbody.querySelectorAll('tr');
+          var flags = j.price_flags || {};
+          Array.prototype.forEach.call(rows, function (tr, i) {
+            var w = tr.querySelector('[data-price-warn]');
+            if (!w) return;
+            w.textContent = flags[i] ? flags[i] + (j.can_approve ? '. Saving records your approval.' : '. A manager must approve this price.') : '';
+          });
           if (j.errors && j.errors.length) {
             badge.innerHTML = '<span class="text-danger"><i class="fa-solid fa-triangle-exclamation"></i> ' + App.esc(j.errors[0]) + '</span>';
           } else {

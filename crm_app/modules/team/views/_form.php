@@ -11,6 +11,7 @@
       <div class="col-md-4"><label class="form-label">Designation</label><input name="designation" class="form-control" value="<?= e($u['designation'] ?? '') ?>" maxlength="80" placeholder="e.g. Sales Executive"></div>
       <div class="col-md-4"><label class="form-label">Department</label><input name="department" class="form-control" value="<?= e($u['department'] ?? '') ?>" maxlength="80" placeholder="e.g. Sales"></div>
       <div class="col-md-4"><label class="form-label">Joining date</label><input type="date" name="joining_date" class="form-control" value="<?= e($u['joining_date'] ?? '') ?>"></div>
+      <div class="col-12"><label class="form-label">Territory</label><input name="territory" class="form-control" value="<?= e($u['territory'] ?? '') ?>" maxlength="200" placeholder="Regions or cities covered, e.g. Pune, Nashik"></div>
       <div class="col-md-6"><label class="form-label"><?= empty($u['id']) ? 'Password <span class="req">*</span>' : 'New password <span class="text-body-secondary">(leave empty to keep)</span>' ?></label>
         <div class="password-field"><input type="password" name="password" class="form-control" autocomplete="new-password" minlength="8"<?= empty($u['id']) ? ' required' : '' ?>><button type="button" data-toggle-password aria-label="Show password"><i class="fa-regular fa-eye"></i></button></div>
         <div class="form-text">At least 8 characters with letters and numbers. Share it securely; the user can change it in My profile.</div></div>

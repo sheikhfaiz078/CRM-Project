@@ -74,7 +74,7 @@ $autoOn = (int)DB::val('SELECT COUNT(*) FROM wa_automations WHERE is_active = 1'
               <div class="col-md-6"><label class="form-label small mb-1">Phone number ID <span class="req">*</span></label><input name="phone_number_id" class="form-control form-control-sm" inputmode="numeric" value="<?= e($cfg['phone_number_id'] ?? '') ?>"></div>
               <div class="col-md-6"><label class="form-label small mb-1">WhatsApp Business Account ID</label><input name="waba_id" class="form-control form-control-sm" inputmode="numeric" value="<?= e($cfg['waba_id'] ?? '') ?>"></div>
               <div class="col-md-6"><label class="form-label small mb-1">App ID <small class="text-body-secondary">(for automatic webhook)</small></label><input name="app_id" class="form-control form-control-sm" inputmode="numeric" placeholder="<?= e($cfg['app_id'] ?? '') ?>"></div>
-              <div class="col-md-6"><label class="form-label small mb-1">App secret <small class="text-body-secondary">(signs incoming messages)</small></label><input name="app_secret" type="password" class="form-control form-control-sm" autocomplete="new-password" placeholder="<?= !empty($cfg['app_secret']) ? 'Saved · enter to replace' : '' ?>"></div>
+              <div class="col-md-6"><label class="form-label small mb-1">App secret <small class="text-body-secondary">(required: replies and delivery ticks are refused without it)</small></label><input name="app_secret" type="password" class="form-control form-control-sm" autocomplete="new-password" placeholder="<?= !empty($cfg['app_secret']) ? 'Saved · enter to replace' : '' ?>"></div>
               <div class="col-12"><button class="btn btn-sm btn-primary" type="submit"><i class="fa-solid fa-plug"></i> Save and test connection</button></div>
             </form>
           </div>
@@ -138,10 +138,13 @@ $autoOn = (int)DB::val('SELECT COUNT(*) FROM wa_automations WHERE is_active = 1'
         <div class="form-check form-switch mb-1"><input class="form-check-input" type="checkbox" name="digest_enabled" value="1" id="sDigest"<?= checked(setting('wa_digest_enabled', '0') === '1') ?>><label class="form-check-label" for="sDigest"><strong>Morning summary for the team</strong></label></div>
         <div class="d-flex gap-2 align-items-center mb-1"><span class="small">Send at</span><input type="time" name="digest_time" class="form-control form-control-sm wa-time" value="<?= e((string)setting('wa_digest_time', '09:00')) ?>" aria-label="Summary time"></div>
         <p class="small text-body-secondary">Each salesperson gets today’s follow-ups and overdue count on WhatsApp (template <code>team_daily_digest</code>).</p>
+        <label class="form-label small mb-1" for="sVer">Graph API version</label>
+        <input id="sVer" name="graph_version" class="form-control form-control-sm input-narrow" value="<?= e((string)setting('wa_graph_version', '')) ?>" placeholder="<?= e(WhatsApp::graphVersion()) ?>">
+        <p class="small text-body-secondary mb-0">Leave empty for the default. Change it only when Meta retires the version in use.</p>
       </div>
       <div class="card-header border-top"><h6>Team WhatsApp alerts</h6></div>
       <div class="card-body">
-        <p class="small text-body-secondary">Team members with a mobile number and alerts on receive new-lead alerts, call reminders and customer requests.</p>
+        <p class="small text-body-secondary">Team members with a mobile number and alerts on receive new-lead alerts, call reminders and customer requests. Team leaders and managers also get the “first call overdue” alert for their own team’s leads.</p>
         <?php foreach ($users as $u): ?>
           <div class="d-flex align-items-center gap-2 mb-2">
             <input type="hidden" name="team[<?= (int)$u['id'] ?>][alerts]" value="0">

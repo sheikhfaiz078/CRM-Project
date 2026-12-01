@@ -1,0 +1,38 @@
+# Local test copy of the PHP CRM (Hostinger edition) on http://localhost:8080
+#   docker compose -f docker/php-local/docker-compose.yml up -d --build
+# Then open http://localhost:8080/install.php once. Data stays in the "phpcrm_db" volume.
+# Values come from the git-ignored docker/php-local/.env (see env.example).
+name: php-crm-local
+
+services:
+  db:
+    image: mariadb:10.11
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: gymcrm
+      MARIADB_USER: gymcrm
+      MARIADB_PASSWORD: ${PHPCRM_DB_PASSWORD:?copy env.example to .env}
+      MARIADB_ROOT_PASSWORD: ${PHPCRM_DB_ROOT_PASSWORD:?copy env.example to .env}
+    command: ['--character-set-server=utf8mb4', '--collation-server=utf8mb4_unicode_ci']
+    volumes:
+      - phpcrm_db:/var/lib/mysql
+    healthcheck:
+      test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
+      interval: 5s
+      retries: 30
+
+  web:
+    build: .
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:8080:80'
+    volumes:
+      - ../../public_html:/var/www/public_html
+      - ../../crm_app:/var/www/crm_app
+      - ../../database:/var/www/database:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  phpcrm_db:

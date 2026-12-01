@@ -28,12 +28,12 @@ $h = static fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
 function page(string $title, string $body): never
 {
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">'
-        . '<title>' . htmlspecialchars($title) . ' · GymSales CRM setup</title>'
+        . '<title>' . htmlspecialchars($title) . ' · Avon Fitness CRM setup</title>'
         . '<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">'
         . '<style>body{background:#F8F5EF;color:#68645B;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}.wrap{max-width:760px;margin:40px auto;padding:0 16px}'
         . '.card{border:1px solid #E9E1D5;border-radius:16px;box-shadow:0 10px 30px -18px rgba(41,39,32,.2)}h1,h2,h3,h5{color:#292720}.btn-dark{background:#292720;border-color:#292720}'
         . '.form-control{border-color:#E9E1D5;border-radius:10px}.form-label{font-weight:600;color:#292720;font-size:13px}.ok{color:#4F6E53}.bad{color:#A4524A}.eyebrow{text-transform:uppercase;letter-spacing:.12em;font-size:11px;font-weight:700;color:#7D6240}</style>'
-        . '</head><body><div class="wrap"><p class="eyebrow mb-1">GymSales CRM</p><h1 class="h3 mb-4">' . htmlspecialchars($title) . '</h1>' . $body . '</div></body></html>';
+        . '</head><body><div class="wrap"><p class="eyebrow mb-1">Avon Fitness CRM</p><h1 class="h3 mb-4">' . htmlspecialchars($title) . '</h1>' . $body . '</div></body></html>';
     exit;
 }
 

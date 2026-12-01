@@ -29,7 +29,8 @@ final class SettingsController extends Controller
         'sales' => ['quote_prefix' => 'prefix', 'order_prefix' => 'prefix', 'invoice_prefix' => 'prefix', 'receipt_prefix' => 'prefix', 'lead_prefix' => 'prefix', 'customer_prefix' => 'prefix',
             'service_prefix' => 'prefix', 'quote_validity_days' => 'int', 'invoice_due_days' => 'int', 'charges_gst_rate' => 'gst', 'round_off_totals' => 'bool',
             'quote_terms' => 'text', 'quote_payment_terms' => 'text', 'quote_delivery_terms' => 'text', 'invoice_terms' => 'text'],
-        'leads' => ['duplicate_mode' => 'dup', 'assignment_mode' => 'assign', 'session_timeout_min' => 'int'],
+        'leads' => ['duplicate_mode' => 'dup', 'assignment_mode' => 'assign', 'session_timeout_min' => 'int',
+            'first_call_sla_hours' => 'int', 'sla_on_reassign' => 'slapolicy', 'sla_alert_admins' => 'bool'],
         'inventory' => ['reserve_on_order' => 'bool', 'default_warehouse_id' => 'int'],
         'email' => ['mail_driver' => 'driver', 'mail_from_email' => 'email', 'mail_from_name' => 'str', 'smtp_host' => 'str', 'smtp_port' => 'int', 'smtp_secure' => 'secure', 'smtp_user' => 'str', 'smtp_pass' => 'secret'],
     ];
@@ -63,7 +64,13 @@ final class SettingsController extends Controller
                 'Zip (Excel)' => class_exists('ZipArchive') ? 'Enabled' : 'Missing', 'cURL (APIs)' => extension_loaded('curl') ? 'Enabled' : 'Missing',
                 'HTTPS' => is_https() ? 'Yes' : 'No – enable SSL in hPanel', 'Debug mode' => config('debug') ? 'ON – turn off in config.php' : 'Off',
                 'Storage writable' => is_writable(STORAGE_PATH . '/logs') ? 'Yes' : 'No', 'install.php present' => is_file((PUBLIC_ROOT ?: (string)config('public_path')) . '/install.php') ? 'YES – delete it now' : 'No',
+                'PDO MySQL' => extension_loaded('pdo_mysql') ? 'Enabled' : 'Missing', 'OpenSSL (encrypted secrets)' => extension_loaded('openssl') ? 'Enabled' : 'Missing',
+                'JSON' => extension_loaded('json') ? 'Enabled' : 'Missing', 'mbstring' => extension_loaded('mbstring') ? 'Enabled' : 'Missing',
+                'Max execution time' => ini_get('max_execution_time') . ' s', 'PHP handler' => PHP_SAPI,
+                'Instant Meta import after webhook' => function_exists('fastcgi_finish_request') || function_exists('litespeed_finish_request') ? 'Available' : 'Not available – the every-minute cron imports instead',
             ],
+            'jobs' => Jobs::status(),
+            'cronCommand' => '/usr/bin/php ' . APP_ROOT . '/cron/run-job.php due',
             'counts' => DB::row('SELECT (SELECT COUNT(*) FROM leads) leads, (SELECT COUNT(*) FROM customers) customers, (SELECT COUNT(*) FROM orders) orders, (SELECT COUNT(*) FROM users) users, (SELECT COUNT(*) FROM audit_logs) audits'),
         ]);
     }
@@ -79,7 +86,14 @@ final class SettingsController extends Controller
             'sources' => DB::all('SELECT s.*, (SELECT COUNT(*) FROM leads l WHERE l.source_id = s.id) used FROM lead_sources s ORDER BY s.sort_order, s.name'),
             'reasons' => DB::all('SELECT r.*, (SELECT COUNT(*) FROM leads l WHERE l.lost_reason_id = r.id) used FROM lost_reasons r ORDER BY r.sort_order, r.name'),
             'statuses' => DB::all('SELECT s.*, (SELECT COUNT(*) FROM leads l WHERE l.status_id = s.id AND l.deleted_at IS NULL) used FROM lead_statuses s ORDER BY s.sort_order'),
-            'pool' => DB::all('SELECT u.id, u.name, u.in_round_robin, r.name role FROM users u JOIN roles r ON r.id = u.role_id WHERE u.is_active = 1 AND r.slug IN ("sales_executive","sales_manager","admin","super_admin") ORDER BY u.name'),
+            'pool' => DB::all('SELECT u.id, u.name, u.in_round_robin, u.lead_paused, u.daily_lead_limit, r.name role, m.name manager,
+                (SELECT COUNT(*) FROM lead_assignments la WHERE la.to_user_id = u.id AND la.created_at >= CURDATE()) today
+                FROM users u JOIN roles r ON r.id = u.role_id LEFT JOIN users m ON m.id = u.reports_to
+                WHERE u.is_active = 1 AND r.slug IN ("sales_executive","team_leader","sales_manager","admin","super_admin")
+                ORDER BY FIELD(r.slug, "sales_executive", "team_leader", "sales_manager", "admin", "super_admin"), u.name'),
+            'heads' => DB::pairs('SELECT u.id, CONCAT(u.name, " (", r.name, ")") FROM users u JOIN roles r ON r.id = u.role_id
+                WHERE u.is_active = 1 AND r.slug IN ("team_leader","sales_manager") ORDER BY u.name'),
+            'counters' => Distribution::overview(),
         ]);
     }
 
@@ -106,6 +120,7 @@ final class SettingsController extends Controller
                 case 'prefix': if (!preg_match('#^[A-Za-z0-9/\-_]{1,10}$#', $val)) { $v->add($key, 'Use 1-10 letters, numbers, / - or _.'); } break;
                 case 'dup': if (!in_array($val, ['warn', 'block', 'flag'], true)) { $v->add($key, 'Invalid option.'); } break;
                 case 'assign': if (!in_array($val, ['manual', 'round_robin'], true)) { $v->add($key, 'Invalid option.'); } break;
+                case 'slapolicy': if (!in_array($val, ['restart', 'keep'], true)) { $v->add($key, 'Invalid option.'); } break;
                 case 'driver': if (!in_array($val, ['mail', 'smtp'], true)) { $v->add($key, 'Invalid option.'); } break;
                 case 'secure': if (!in_array($val, ['ssl', 'tls', 'none'], true)) { $v->add($key, 'Invalid option.'); } break;
                 case 'secret':
@@ -115,6 +130,9 @@ final class SettingsController extends Controller
                 default: $val = mb_substr($val, 0, $type === 'text' ? 8000 : 255);
             }
             $values[$key] = $val;
+        }
+        if ($section === 'leads' && isset($values['first_call_sla_hours']) && ((int)$values['first_call_sla_hours'] < 1 || (int)$values['first_call_sla_hours'] > 168)) {
+            $v->add('first_call_sla_hours', 'Use 1 to 168 hours.');
         }
         if ($section === 'leads' && isset($values['session_timeout_min']) && ((int)$values['session_timeout_min'] < 10 || (int)$values['session_timeout_min'] > 1440)) {
             $v->add('session_timeout_min', 'Use 10 to 1440 minutes.');
@@ -203,16 +221,47 @@ final class SettingsController extends Controller
         json_ok('Stage updated. Stage rules (lost reason, conversion) are unchanged.', ['reload' => true]);
     }
 
+    /** Lead distribution: who receives leads, pauses, daily limits and which team each source goes to. */
     public function pool_save(): void
     {
         Auth::require('settings.manage');
         $ids = input_ids('pool');
-        DB::run('UPDATE users SET in_round_robin = 0');
-        if ($ids) {
-            $p = [];
-            DB::run('UPDATE users SET in_round_robin = 1 WHERE is_active = 1 AND id IN (' . DB::in($ids, $p) . ')', $p);
+        $paused = input_ids('paused');
+        $limits = is_array($_POST['limit'] ?? null) ? $_POST['limit'] : [];
+        $routes = is_array($_POST['route'] ?? null) ? $_POST['route'] : [];
+        $heads = array_map('intval', DB::col("SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id WHERE u.is_active = 1 AND r.slug IN ('team_leader','sales_manager')"));
+        $errors = [];
+        foreach ($limits as $uid => $lim) {
+            $lim = trim((string)$lim);
+            if ($lim !== '' && (!ctype_digit($lim) || (int)$lim < 1 || (int)$lim > 1000)) {
+                $errors['limit[' . (int)$uid . ']'] = 'Use 1 to 1000, or leave empty for no limit.';
+            }
         }
-        json_ok('Round-robin pool saved (' . count($ids) . ' user' . (count($ids) === 1 ? '' : 's') . ').');
+        if ($errors) {
+            json_fail('Please correct the daily limits.', $errors);
+        }
+        DB::tx(function () use ($ids, $paused, $limits, $routes, $heads) {
+            DB::run('UPDATE users SET in_round_robin = 0');
+            if ($ids) {
+                $p = [];
+                DB::run('UPDATE users SET in_round_robin = 1 WHERE is_active = 1 AND id IN (' . DB::in($ids, $p) . ')', $p);
+            }
+            foreach ($limits as $uid => $lim) {
+                $lim = trim((string)$lim);
+                DB::run('UPDATE users SET daily_lead_limit = ?, lead_paused = ? WHERE id = ?', [$lim === '' ? null : (int)$lim, in_array((int)$uid, $paused, true) ? 1 : 0, (int)$uid]);
+            }
+            foreach (DB::col('SELECT id FROM lead_sources') as $sid) {
+                $head = (int)($routes[$sid] ?? 0);
+                $head = in_array($head, $heads, true) ? $head : 0;
+                setting_set('dist_pool_' . $sid, (string)$head);
+                if ($head) {
+                    Distribution::ensurePool('team:' . $head);
+                }
+            }
+            Distribution::ensurePool('all');
+        });
+        audit('settings', 'lead_distribution', null, null, ['pool' => $ids, 'paused' => $paused, 'routes' => array_filter(array_map('intval', $routes))]);
+        json_ok('Lead distribution saved (' . count($ids) . ' in the pool).', ['reload' => true]);
     }
 
     // --------------------------------------------------------------- roles
@@ -405,7 +454,7 @@ final class SettingsController extends Controller
         if (!$gz) {
             json_fail('Backup folder is not writable.');
         }
-        gzwrite($gz, "-- GymSales CRM backup " . date('c') . "\nSET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS = 0;\n\n");
+        gzwrite($gz, "-- Avon Fitness CRM backup " . date('c') . "\nSET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS = 0;\n\n");
         $pdo = DB::pdo();
         foreach (DB::col('SHOW TABLES') as $table) {
             $create = DB::row('SHOW CREATE TABLE `' . $table . '`');

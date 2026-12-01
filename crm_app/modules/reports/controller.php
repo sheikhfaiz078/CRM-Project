@@ -118,6 +118,13 @@ final class ReportsController extends Controller
                 ['m' => ['Month', 'text'], 'rate' => ['GST rate %', 'pct'], 'taxable' => ['Taxable value', 'money'], 'cgst' => ['CGST', 'money'], 'sgst' => ['SGST', 'money'], 'igst' => ['IGST', 'money'], 'tax' => ['Total tax', 'money']],
                 "SELECT DATE_FORMAT(i.invoice_date,'%Y-%m') m, ii.gst_rate rate, SUM(ii.taxable_amount) taxable, SUM(ii.cgst_amount) cgst, SUM(ii.sgst_amount) sgst, SUM(ii.igst_amount) igst, SUM(ii.cgst_amount + ii.sgst_amount + ii.igst_amount) tax
                  FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id WHERE i.status <> 'cancelled' AND i.invoice_date BETWEEN :dfrom AND :dto GROUP BY m, rate ORDER BY m DESC, rate", 'tax'],
+            'fin_notes' => ['financial', 'Credit and debit notes', 'Notes issued against tax invoices in the period, for GSTR-1 table 9B (cancelled notes excluded).', 'label',
+                ['label' => ['Note', 'text'], 'kind' => ['Type', 'text'], 'note_date' => ['Date', 'date'], 'invoice_number' => ['Invoice', 'text'], 'customer' => ['Customer', 'text'], 'gstin' => ['GSTIN', 'text'],
+                 'rate' => ['GST rate %', 'pct'], 'taxable' => ['Taxable value', 'money'], 'cgst' => ['CGST', 'money'], 'sgst' => ['SGST', 'money'], 'igst' => ['IGST', 'money'], 'total' => ['Note value', 'money']],
+                "SELECT n.note_number label, IF(n.note_type = 'credit', 'Credit', 'Debit') kind, n.note_date, i.invoice_number, i.bill_name customer, COALESCE(i.bill_gstin, 'Unregistered') gstin,
+                        n.gst_rate rate, IF(n.note_type = 'credit', -n.taxable_amount, n.taxable_amount) taxable, IF(n.note_type = 'credit', -n.cgst_amount, n.cgst_amount) cgst,
+                        IF(n.note_type = 'credit', -n.sgst_amount, n.sgst_amount) sgst, IF(n.note_type = 'credit', -n.igst_amount, n.igst_amount) igst, IF(n.note_type = 'credit', -n.total, n.total) total
+                 FROM invoice_notes n JOIN invoices i ON i.id = n.invoice_id WHERE n.status = 'issued' AND n.note_date BETWEEN :dfrom AND :dto ORDER BY n.note_date, n.note_number", 'total'],
             'fin_hsn' => ['financial', 'HSN-wise summary', 'Quantities and tax per HSN/SAC code (GSTR-1 table 12).', 'label',
                 ['label' => ['HSN / SAC', 'text'], 'unit' => ['UQC', 'text'], 'qty' => ['Qty', 'int'], 'taxable' => ['Taxable value', 'money'], 'cgst' => ['CGST', 'money'], 'sgst' => ['SGST', 'money'], 'igst' => ['IGST', 'money']],
                 "SELECT COALESCE(NULLIF(ii.hsn_code,''),'Not set') label, ii.unit, SUM(ii.qty) qty, SUM(ii.taxable_amount) taxable, SUM(ii.cgst_amount) cgst, SUM(ii.sgst_amount) sgst, SUM(ii.igst_amount) igst

@@ -5,7 +5,7 @@ declare(strict_types=1);
 final class PaymentsController extends Controller
 {
     protected array $perm = ['payments.view', 'invoices.view'];
-    protected array $postOnly = ['save', 'void', 'invoice_create', 'invoice_cancel'];
+    protected array $postOnly = ['save', 'void', 'invoice_create', 'invoice_cancel', 'proforma_create', 'proforma_cancel', 'note_create', 'note_cancel'];
 
     private function summary(): array
     {
@@ -172,6 +172,7 @@ final class PaymentsController extends Controller
             'inv' => $inv,
             'items' => DB::all('SELECT * FROM invoice_items WHERE invoice_id = ? ORDER BY sort_order, id', [$inv['id']]),
             'payments' => DB::all("SELECT * FROM payments WHERE order_id = ? ORDER BY payment_date, id", [$inv['order_id']]),
+            'notes' => DB::all('SELECT * FROM invoice_notes WHERE invoice_id = ? ORDER BY id', [$inv['id']]),
         ], ['title' => $inv['invoice_number'], 'active' => 'payments']);
     }
 
@@ -194,5 +195,88 @@ final class PaymentsController extends Controller
         $this->attempt(fn() => OrderService::cancelInvoice((int)$inv['id'], $reason));
         OrderService::recalc((int)$inv['order_id']);
         json_ok('Invoice cancelled. Payments stay linked to the order; you can issue a corrected invoice.', ['reload' => true]);
+    }
+    // ------------------------------------------------------------ proforma invoices
+    public function proforma_form(): void
+    {
+        Auth::require('invoices.create');
+        $o = Scope::order((int)input_int('order_id'));
+        $this->modal('payments/_proforma_form', ['o' => $o]);
+    }
+
+    public function proforma_create(): void
+    {
+        Auth::require('invoices.create');
+        $o = Scope::order((int)input_int('order_id'));
+        $date = input_date('proforma_date') ?? today();
+        $valid = input_date('valid_until');
+        if ($valid && $valid < $date) {
+            json_fail('Valid until must be on or after the proforma date.', ['valid_until' => 'Invalid']);
+        }
+        $id = $this->attempt(fn() => BillingDocs::createProforma((int)$o['id'], $date, $valid, input_str('notes', 2000)));
+        json_ok('Proforma invoice issued.', ['redirect' => url('payments/proforma', ['id' => $id])]);
+    }
+
+    public function proforma(): void
+    {
+        Auth::require('invoices.view');
+        $pi = DB::row('SELECT p.*, o.order_number FROM proforma_invoices p JOIN orders o ON o.id = p.order_id WHERE p.id = ?', [$this->id()]) ?? abort(404);
+        Scope::order((int)$pi['order_id']);
+        $this->document('payments/proforma_document', ['pi' => $pi, 'items' => json_decode((string)$pi['items_json'], true) ?: [],
+            'title' => 'Proforma invoice ' . $pi['proforma_number'], 'filename' => 'Proforma-' . str_replace('/', '-', $pi['proforma_number'])]);
+    }
+
+    public function proforma_cancel(): void
+    {
+        Auth::require('invoices.cancel');
+        $pi = DB::row('SELECT * FROM proforma_invoices WHERE id = ?', [$this->id()]) ?? json_fail('Proforma invoice not found.');
+        Scope::order((int)$pi['order_id']);
+        $reason = input_str('reason', 255) ?: json_fail('Give a reason for cancelling the proforma invoice.');
+        $this->attempt(fn() => BillingDocs::cancelProforma((int)$pi['id'], $reason));
+        json_ok('Proforma invoice cancelled.', ['reload' => true]);
+    }
+
+    // --------------------------------------------------------- credit / debit notes
+    public function note_form(): void
+    {
+        Auth::require('invoices.create');
+        $inv = $this->findInvoice((int)input_int('invoice_id'));
+        $type = input_in('type', ['credit', 'debit'], 'credit');
+        $rate = (float)(DB::val('SELECT gst_rate FROM invoice_items WHERE invoice_id = ? ORDER BY taxable_amount DESC LIMIT 1', [$inv['id']]) ?? 18);
+        $this->modal('payments/_note_form', ['inv' => $inv, 'type' => $type, 'rate' => $rate]);
+    }
+
+    public function note_create(): void
+    {
+        Auth::require('invoices.create');
+        $inv = $this->findInvoice((int)input_int('invoice_id'));
+        $type = input_in('type', ['credit', 'debit'], 'credit');
+        $reason = input_str('reason', 255);
+        if (!$reason) {
+            json_fail('Give the reason for the note.', ['reason' => 'Required']);
+        }
+        $id = $this->attempt(fn() => BillingDocs::createNote((int)$inv['id'], $type, input_date('note_date') ?? today(), $reason,
+            (float)(input_dec('taxable_amount') ?? 0), (float)(input_dec('gst_rate') ?? -1)));
+        json_ok(($type === 'credit' ? 'Credit' : 'Debit') . ' note issued.', ['redirect' => url('payments/invoice', ['id' => $inv['id']]), 'open' => url('payments/note', ['id' => $id])]);
+    }
+
+    public function note(): void
+    {
+        Auth::require('invoices.view');
+        $n = DB::row('SELECT n.*, i.invoice_number, i.invoice_date, i.bill_name, i.bill_company, i.bill_address, i.bill_state_code, i.bill_gstin, i.bill_phone, i.bill_email,
+            i.place_of_supply, i.supply_type FROM invoice_notes n JOIN invoices i ON i.id = n.invoice_id WHERE n.id = ?', [$this->id()]) ?? abort(404);
+        Scope::order((int)$n['order_id']);
+        $this->document('payments/note_document', ['n' => $n, 'title' => ($n['note_type'] === 'credit' ? 'Credit note ' : 'Debit note ') . $n['note_number'],
+            'filename' => ($n['note_type'] === 'credit' ? 'Credit-note-' : 'Debit-note-') . str_replace('/', '-', $n['note_number'])]);
+    }
+
+    public function note_cancel(): void
+    {
+        Auth::require('invoices.cancel');
+        $n = DB::row('SELECT * FROM invoice_notes WHERE id = ?', [$this->id()]) ?? json_fail('Note not found.');
+        Scope::order((int)$n['order_id']);
+        $reason = input_str('reason', 255) ?: json_fail('Give a reason for cancelling the note.');
+        $this->attempt(fn() => BillingDocs::cancelNote((int)$n['id'], $reason));
+        json_ok('Note cancelled. The invoice balance has been updated.', ['reload' => true]);
     }
 }

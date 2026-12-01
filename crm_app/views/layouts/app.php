@@ -5,7 +5,7 @@ $pageTitle = $title ?? 'Dashboard';
 $activeNav = $active ?? '';
 $unread = (int)DB::val('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0', [Auth::id()]);
 $flash = take_flash();
-$companyName = (string)setting('company_name', 'GymSales CRM');
+$companyName = (string)setting('company_name', 'Avon Fitness Maharashtra');
 ?><!doctype html>
 <html lang="en">
 <head>
@@ -19,12 +19,13 @@ $companyName = (string)setting('company_name', 'GymSales CRM');
 <link rel="icon" href="<?= e(base_path()) ?>/assets/images/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,900&display=swap" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous">
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet" crossorigin="anonymous">
 <link href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.bootstrap5.min.css" rel="stylesheet" crossorigin="anonymous">
 <link href="<?= e(asset('css/style.css')) ?>" rel="stylesheet">
 <link href="<?= e(asset('css/responsive.css')) ?>" rel="stylesheet">
+<link href="<?= e(asset('css/avon.css')) ?>" rel="stylesheet">
 </head>
 <body>
 <div class="app-shell">
@@ -79,7 +80,7 @@ $companyName = (string)setting('company_name', 'GymSales CRM');
     </main>
     <footer class="app-footer">
       <span>&copy; <?= date('Y') ?> <?= e($companyName) ?></span>
-      <span>GymSales CRM v<?= e(APP_VERSION) ?></span>
+      <span>Avon Fitness CRM v<?= e(APP_VERSION) ?></span>
     </footer>
   </div>
 </div>

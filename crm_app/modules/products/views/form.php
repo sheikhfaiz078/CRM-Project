@@ -43,6 +43,10 @@ foreach ($tree as $cid => $cat) {
             <div class="col-md-3"><label class="form-label">Dealer price (₹)</label><input name="dealer_price" class="form-control" value="<?= e($v('dealer_price')) ?>" inputmode="decimal"></div>
             <div class="col-md-3"><label class="form-label">Wholesale price (₹)</label><input name="wholesale_price" class="form-control" value="<?= e($v('wholesale_price')) ?>" inputmode="decimal"></div>
             <?php else: ?><input type="hidden" name="dealer_price" value="<?= e($v('dealer_price')) ?>"><input type="hidden" name="wholesale_price" value="<?= e($v('wholesale_price')) ?>"><?php endif; ?>
+            <?php if (Auth::can('pricing.manage')): ?>
+            <div class="col-md-3"><label class="form-label">Minimum selling price (₹)</label><input name="min_selling_price" class="form-control" value="<?= e((string)($v('min_selling_price') ?? '')) ?>" inputmode="decimal" placeholder="No minimum"><div class="form-text">Below this, a quotation needs a manager's approval.</div></div>
+            <div class="col-md-3"><label class="form-label">Maximum selling price (₹)</label><input name="max_selling_price" class="form-control" value="<?= e((string)($v('max_selling_price') ?? '')) ?>" inputmode="decimal" placeholder="No maximum"></div>
+            <?php endif; ?>
             <div class="col-md-3"><label class="form-label">GST rate</label><select name="gst_rate" class="form-select"><?= options(['0' => '0%', '0.25' => '0.25%', '3' => '3%', '5' => '5%', '12' => '12%', '18' => '18%', '28' => '28%'], rtrim(rtrim(number_format((float)$v('gst_rate', 18), 2, '.', ''), '0'), '.')) ?></select></div>
             <div class="col-md-3"><label class="form-label">HSN code</label><input name="hsn_code" class="form-control" value="<?= e($v('hsn_code')) ?>" maxlength="12" placeholder="9506"></div>
             <div class="col-md-3"><label class="form-label">Unit</label><select name="unit" class="form-select"><?= options(lists('unit'), $v('unit', 'Nos')) ?></select></div>

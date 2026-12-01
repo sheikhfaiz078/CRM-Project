@@ -4,7 +4,28 @@ declare(strict_types=1);
 final class CustomersController extends Controller
 {
     protected array $perm = ['customers.view'];
-    protected array $postOnly = ['save', 'delete', 'address_save', 'address_delete'];
+    protected array $postOnly = ['save', 'delete', 'address_save', 'address_delete', 'toggle'];
+
+    /** Column names recognised by the customer import (matched loosely, like the lead import). */
+    private const IMPORT_FIELDS = [
+        'name' => ['name', 'customer name', 'full name', 'contact name'],
+        'company_name' => ['company', 'company name', 'organisation', 'organization', 'business name'],
+        'mobile' => ['mobile', 'mobile number', 'phone', 'phone number', 'whatsapp'],
+        'alt_mobile' => ['alternate mobile', 'alt mobile', 'phone 2'],
+        'email' => ['email', 'email address', 'e-mail'],
+        'customer_type' => ['customer type', 'type'],
+        'customer_category' => ['customer category', 'category'],
+        'business_category' => ['business category'],
+        'gstin' => ['gstin', 'gst number', 'gst no'],
+        'pan' => ['pan', 'pan number'],
+        'address' => ['address', 'address line 1', 'billing address'],
+        'address2' => ['address line 2'],
+        'city' => ['city'],
+        'state' => ['state', 'state code'],
+        'pincode' => ['pincode', 'pin code', 'zip', 'postal code'],
+        'manager_email' => ['account manager email', 'account manager', 'owner email'],
+        'notes' => ['notes', 'remarks'],
+    ];
 
     private function filters(): array
     {
@@ -31,6 +52,10 @@ final class CustomersController extends Controller
         if ($v = input_int('account_manager_id')) {
             $w[] = 'c.account_manager_id = ?';
             $p[] = $v;
+        }
+        if (($st = input_in('status', ['active', 'inactive'])) !== null) {
+            $w[] = 'c.is_active = ?';
+            $p[] = $st === 'active' ? 1 : 0;
         }
         if (input('outstanding') === '1') {
             $w[] = "EXISTS (SELECT 1 FROM orders ox WHERE ox.customer_id = c.id AND ox.status <> 'cancelled' AND ox.balance_due > 0)";
@@ -249,7 +274,152 @@ final class CustomersController extends Controller
     {
         [$s, $p] = Scope::customers('c');
         $q = '%' . str_replace(['%', '_'], ['\%', '\_'], (string)input('q', '')) . '%';
-        $rows = DB::all('SELECT c.id, c.customer_code, c.name, c.company_name, c.mobile FROM customers c WHERE c.deleted_at IS NULL AND (c.name LIKE ? OR c.company_name LIKE ? OR c.mobile LIKE ? OR c.customer_code LIKE ?)' . $s . ' ORDER BY c.name LIMIT 20', array_merge([$q, $q, $q, $q], $p));
+        $rows = DB::all('SELECT c.id, c.customer_code, c.name, c.company_name, c.mobile FROM customers c WHERE c.deleted_at IS NULL AND c.is_active = 1 AND (c.name LIKE ? OR c.company_name LIKE ? OR c.mobile LIKE ? OR c.customer_code LIKE ?)' . $s . ' ORDER BY c.name LIMIT 20', array_merge([$q, $q, $q, $q], $p));
         json_response(['ok' => true, 'items' => array_map(fn($r) => ['value' => $r['id'], 'text' => $r['name'] . ($r['company_name'] ? ' (' . $r['company_name'] . ')' : ''), 'sub' => $r['customer_code'] . ' · ' . $r['mobile']], $rows)]);
+    }
+    /** Deactivate or reactivate: history stays; deactivated customers cannot start new quotations. */
+    public function toggle(): void
+    {
+        Auth::require('customers.edit');
+        $c = Scope::customer($this->id());
+        $active = $c['is_active'] ? 0 : 1;
+        DB::update('customers', ['is_active' => $active], 'id = ?', [$c['id']]);
+        audit($active ? 'activate' : 'deactivate', 'customer', (int)$c['id'], ['is_active' => $c['is_active']], ['is_active' => $active]);
+        log_activity(null, (int)$c['id'], 'updated', ($active ? 'Customer reactivated' : 'Customer deactivated') . ' by ' . Auth::user()['name'] . '.');
+        json_ok($active ? 'Customer reactivated.' : 'Customer deactivated. Existing quotations, orders and invoices are kept.', ['reload' => true]);
+    }
+
+    /** CSV / Excel import: validated rows only, duplicates (same mobile) skipped, never overwritten. */
+    public function import(): void
+    {
+        Auth::require('customers.create');
+        if (!is_post()) {
+            $this->render('customers/import', ['users' => sales_users()], ['title' => 'Import customers', 'active' => 'customers']);
+            return;
+        }
+        $file = $_FILES['file'] ?? null;
+        if (!$file || ($file['error'] ?? 1) !== UPLOAD_ERR_OK) {
+            json_fail('Choose a CSV or Excel (.xlsx) file to import.');
+        }
+        if ($file['size'] > 10 * 1024 * 1024) {
+            json_fail('The file is larger than 10 MB. Split it into smaller files.');
+        }
+        try {
+            $rows = Spreadsheet::read($file['tmp_name'], (string)$file['name']);
+        } catch (DomainException $e) {
+            json_fail($e->getMessage());
+        }
+        if (count($rows) < 2) {
+            json_fail('The file has no data rows below the header row.');
+        }
+        if (count($rows) > 5001) {
+            json_fail('Import up to 5,000 customers per file.');
+        }
+        $map = Spreadsheet::mapHeaders(array_shift($rows), self::IMPORT_FIELDS);
+        if (!isset($map['name'], $map['mobile'])) {
+            json_fail('The header row must include at least "Name" and "Mobile" columns. Download the template for the exact format.');
+        }
+        $preview = input('mode') === 'preview';
+        $defaultManager = input_int('account_manager_id');
+        $usersByEmail = array_change_key_case(DB::pairs('SELECT email, id FROM users WHERE is_active = 1'));
+        $stateCodes = [];
+        foreach (indian_states() as $code => $name) {
+            $stateCodes[strtolower($name)] = (string)$code;
+            $stateCodes[(string)$code] = (string)$code;
+        }
+        $categoryNames = array_keys(lists('customer_category'));
+        $categories = array_change_key_case(array_combine($categoryNames, $categoryNames));
+        $created = $skipped = 0;
+        $errors = [];
+        $seen = [];
+        @set_time_limit(300);
+        foreach ($rows as $i => $r) {
+            $line = $i + 2;
+            $in = [];
+            foreach ($map as $field => $col) {
+                $in[$field] = isset($r[$col]) ? trim((string)$r[$col]) : '';
+            }
+            if (implode('', $in) === '') {
+                continue;
+            }
+            $stateKey = strtolower($in['state'] ?? '');
+            $stateKey = ctype_digit($stateKey) ? str_pad($stateKey, 2, '0', STR_PAD_LEFT) : $stateKey;
+            $d = [
+                'name' => mb_substr($in['name'] ?? '', 0, 150),
+                'company_name' => mb_substr($in['company_name'] ?? '', 0, 150) ?: null,
+                'mobile' => mb_substr($in['mobile'] ?? '', 0, 20),
+                'alt_mobile' => mb_substr($in['alt_mobile'] ?? '', 0, 20) ?: null,
+                'email' => ($in['email'] ?? '') !== '' ? strtolower(mb_substr($in['email'], 0, 150)) : null,
+                'customer_type' => strtoupper(substr($in['customer_type'] ?? '', 0, 3)) === 'B2C' ? 'B2C' : 'B2B',
+                'customer_category' => $categories[strtolower($in['customer_category'] ?? '')] ?? null,
+                'business_category' => mb_substr($in['business_category'] ?? '', 0, 80) ?: null,
+                'gstin' => ($in['gstin'] ?? '') !== '' ? strtoupper($in['gstin']) : null,
+                'pan' => ($in['pan'] ?? '') !== '' ? strtoupper($in['pan']) : null,
+                'notes' => mb_substr($in['notes'] ?? '', 0, 4000) ?: null,
+                'account_manager_id' => !empty($in['manager_email']) ? ($usersByEmail[strtolower($in['manager_email'])] ?? $defaultManager) : $defaultManager,
+            ];
+            $v = new Validator();
+            $v->required('name', $d['name'], 'Name')->required('mobile', $d['mobile'], 'Mobile')->mobile('mobile', $d['mobile'])->email('email', $d['email'])->gstin('gstin', $d['gstin'])->pan('pan', $d['pan']);
+            $stateCode = $stateCodes[$stateKey] ?? null;
+            if ($stateKey !== '' && !$stateCode) {
+                $v->add('state', 'Unknown state "' . $in['state'] . '".');
+            }
+            if ($d['gstin'] && $stateCode && substr($d['gstin'], 0, 2) !== $stateCode) {
+                $v->add('state', 'The state does not match the GSTIN.');
+            }
+            if ($v->errors) {
+                $skipped++;
+                $errors[] = 'Row ' . $line . ': ' . implode(' ', $v->errors);
+                continue;
+            }
+            $d['mobile_norm'] = normalize_mobile($d['mobile']);
+            $dupe = $seen[$d['mobile_norm']] ?? DB::val('SELECT customer_code FROM customers WHERE mobile_norm = ? AND deleted_at IS NULL', [$d['mobile_norm']]);
+            if ($dupe) {
+                $skipped++;
+                if (count($errors) < 200) {
+                    $errors[] = 'Row ' . $line . ': skipped, the mobile number already belongs to ' . $dupe . '.';
+                }
+                continue;
+            }
+            $seen[$d['mobile_norm']] = 'row ' . $line;
+            if ($preview) {
+                $created++;
+                continue;
+            }
+            DB::tx(function () use ($d, $in, $stateCode) {
+                $d['customer_code'] = Numbering::next('customer');
+                $d['created_by'] = Auth::id();
+                $d['customer_since'] = today();
+                $id = DB::insert('customers', $d);
+                if (($in['address'] ?? '') !== '' || ($in['city'] ?? '') !== '') {
+                    DB::insert('customer_addresses', [
+                        'customer_id' => $id, 'address_type' => 'billing', 'is_default' => 1,
+                        'line1' => mb_substr(($in['address'] ?? '') !== '' ? $in['address'] : $in['city'], 0, 255),
+                        'line2' => mb_substr($in['address2'] ?? '', 0, 255) ?: null, 'city' => mb_substr($in['city'] ?? '', 0, 80) ?: null,
+                        'state_code' => $stateCode, 'state' => $stateCode ? state_name($stateCode) : null, 'country' => 'India',
+                        'pincode' => mb_substr($in['pincode'] ?? '', 0, 10) ?: null,
+                    ]);
+                }
+                log_activity(null, $id, 'created', 'Customer imported by ' . Auth::user()['name'] . '.');
+            });
+            $created++;
+        }
+        if (!$preview) {
+            audit('import', 'customer', null, null, ['created' => $created, 'skipped' => $skipped]);
+        }
+        json_ok($preview
+            ? 'Checked: ' . $created . ' customers can be imported and ' . $skipped . ' would be skipped. Nothing was saved.'
+            : $created . ' customers imported, ' . $skipped . ' skipped.',
+            ['summary' => ['created' => $created, 'skipped' => $skipped, 'preview' => $preview], 'errors' => array_slice($errors, 0, 200)]);
+    }
+
+    public function template(): void
+    {
+        Auth::require('customers.create');
+        $headers = ['Name', 'Company', 'Mobile', 'Alternate Mobile', 'Email', 'Customer Type', 'Customer Category', 'Business Category', 'GSTIN', 'PAN',
+            'Address', 'Address Line 2', 'City', 'State', 'PIN Code', 'Account Manager Email', 'Notes'];
+        $sample = [['Rahul Mehta', 'FitZone Gym LLP', '9876543210', '', 'rahul@example.com', 'B2B', 'Commercial Gym', 'Fitness', '27ABCDE1234F1Z5', 'ABCDE1234F',
+            'Baner Road', 'Near Balewadi', 'Pune', 'Maharashtra', '411045', '', '']];
+        Spreadsheet::download('customer-import-template', $headers, $sample, input('format') === 'xlsx' ? 'xlsx' : 'csv');
     }
 }

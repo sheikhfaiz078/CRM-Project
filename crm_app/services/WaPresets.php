@@ -43,6 +43,11 @@ final class WaPresets
         'overdue_count' => ['Overdue follow-ups (digest)', '2'],
         'first_item' => ['First follow-up today (digest)', '10:30 AM phone call with Rahul Sharma'],
         'followups_link' => ['Link to follow-ups list (digest)', 'https://crm.example.com/followups'],
+        'product_interest' => ['Product the customer asked about', 'Commercial Treadmill T-900'],
+        'executive_name' => ['Executive who owns the lead', 'Rahul Patil'],
+        'team_leader_name' => ['Team leader of that executive', 'Tara Shinde'],
+        'assigned_at' => ['Date and time the lead was assigned', '01 Dec 2026, 10:15 AM'],
+        'overdue_duration' => ['How long the first call is overdue', '3 hours overdue (assigned 27 hours ago)'],
     ];
 
     /** name => [category, body, variable keys for {{1}}, {{2}}…, purpose] */
@@ -61,6 +66,20 @@ final class WaPresets
         'team_call_reminder' => ['UTILITY', "Reminder for {{1}}: {{2}} with {{3}} at {{4}}. Mobile: {{5}} Open in CRM: {{6}} Please update the outcome after the call.", ['recipient_name', 'followup_type', 'contact_name', 'followup_time', 'contact_mobile', 'crm_link'], 'Reminds the salesperson before a call'],
         'team_new_lead' => ['UTILITY', "New lead for {{1}}: {{2}} from {{3}}, mobile {{4}}. Requirement: {{5}} Open in CRM: {{6}} Please call within 15 minutes.", ['recipient_name', 'contact_name', 'city', 'contact_mobile', 'requirement', 'crm_link'], 'Alerts the salesperson about a new lead'],
         'team_daily_digest' => ['UTILITY', "Good morning {{1}}! Today you have {{2}} follow-ups and {{3}} overdue. First up: {{4}}. Open your list: {{5}} Have a great day of selling!", ['recipient_name', 'today_count', 'overdue_count', 'first_item', 'followups_link'], 'Morning summary for each salesperson'],
+        // Exact wording approved by Avon Fitness. Sent only to team leaders and managers when a lead has no recorded first call.
+        'avon_first_call_overdue' => ['UTILITY', "AVON FITNESS CRM – FIRST CALL OVERDUE
+Dear {{1}},
+A customer enquiry has not received a recorded first-call attempt within 24 hours.
+Lead ID: {{2}}
+Customer: {{3}}
+Customer Number: {{4}}
+Product: {{5}}
+Executive: {{6}}
+Team Leader: {{7}}
+Assigned Date: {{8}}
+Overdue Duration: {{9}}
+Please follow up with the responsible executive immediately.
+AVON FITNESS MAHARASHTRA.", ['recipient_name', 'lead_code', 'contact_name', 'contact_mobile', 'product_interest', 'executive_name', 'team_leader_name', 'assigned_at', 'overdue_duration'], 'Alerts team leaders and managers when a lead has no first call within 24 hours'],
         'team_customer_request' => ['UTILITY', "Customer request for {{1}}: {{2}} ({{3}}) asked for {{4}} on WhatsApp. Open in CRM: {{5}} Please respond quickly.", ['recipient_name', 'contact_name', 'contact_mobile', 'request_label', 'crm_link'], 'Alerts the team when a customer asks for a call or a person'],
     ];
 

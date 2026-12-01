@@ -126,6 +126,10 @@ final class LeadsController extends Controller
         if (input('duplicates') === '1') {
             $w[] = "l.duplicate_status = 'pending'";
         }
+        switch (input('first_call')) {
+            case 'overdue': $w[] = "EXISTS (SELECT 1 FROM lead_first_call_sla fs WHERE fs.lead_id = l.id AND fs.status = 'overdue')"; break;
+            case 'pending': $w[] = "EXISTS (SELECT 1 FROM lead_first_call_sla fs WHERE fs.lead_id = l.id AND fs.status IN ('open','overdue'))"; break;
+        }
         return [implode(' AND ', $w), $p];
     }
 
@@ -249,6 +253,7 @@ final class LeadsController extends Controller
             if (Auth::can('leads.assign') && array_key_exists('assigned_to', $_POST)) {
                 $to = input_int('assigned_to');
                 if ($to !== ($old['assigned_to'] ? (int)$old['assigned_to'] : null)) {
+                    $this->assertAssignable($to);
                     $this->attempt(fn() => LeadService::assign($id, $to, 'manual'));
                 }
             }
@@ -257,6 +262,7 @@ final class LeadsController extends Controller
         }
 
         $assign = Auth::can('leads.assign') ? input_int('assigned_to') : null;
+        $this->assertAssignable($assign);
         if (!$assign && !Auth::can('leads.assign') && setting('assignment_mode', 'manual') !== 'round_robin') {
             $assign = Auth::id();
         }
@@ -309,9 +315,12 @@ final class LeadsController extends Controller
         $messages = DB::all('SELECT m.*, u.name sender FROM whatsapp_messages m LEFT JOIN users u ON u.id = m.sent_by WHERE m.lead_id = ? ORDER BY m.id DESC LIMIT 50', [$id]);
         $attachments = DB::all("SELECT a.*, u.name uploader FROM attachments a LEFT JOIN users u ON u.id = a.uploaded_by WHERE a.entity_type = 'lead' AND a.entity_id = ? ORDER BY a.id DESC", [$id]);
         $duplicateOf = $lead['duplicate_of'] ? DB::row('SELECT id, lead_code, full_name FROM leads WHERE id = ?', [$lead['duplicate_of']]) : null;
+        $sla = DB::row("SELECT * FROM lead_first_call_sla WHERE lead_id = ? AND status IN ('open','overdue') ORDER BY id DESC LIMIT 1", [$id]);
+        $calls = DB::row('SELECT COUNT(*) attempts, COALESCE(SUM(connected), 0) talks, MAX(called_at) last_call FROM lead_call_logs WHERE lead_id = ?', [$id]);
+        $meta = DB::row('SELECT * FROM meta_lead_imports WHERE lead_id = ? ORDER BY imported_at DESC LIMIT 1', [$id]);
         $this->render('leads/view', [
             'lead' => $lead, 'activities' => $activities, 'followups' => $followups, 'quotes' => $quotes, 'assignments' => $assignments,
-            'messages' => $messages, 'attachments' => $attachments, 'duplicateOf' => $duplicateOf,
+            'messages' => $messages, 'attachments' => $attachments, 'duplicateOf' => $duplicateOf, 'sla' => $sla, 'calls' => $calls, 'meta' => $meta,
             'statuses' => DB::all('SELECT id, name, slug, color, is_won, is_lost FROM lead_statuses WHERE is_active = 1 ORDER BY sort_order'),
             'lostReasons' => DB::pairs('SELECT id, name FROM lost_reasons WHERE is_active = 1 ORDER BY sort_order'),
             'users' => sales_users(),
@@ -341,11 +350,20 @@ final class LeadsController extends Controller
         json_ok('Status changed to ' . $status['name'] . '.', ['reload' => !input('no_reload'), 'status' => $status['slug']]);
     }
 
+    /** Managers and team leaders may assign only to people in their own team. */
+    private function assertAssignable(?int $to): void
+    {
+        if ($to && !Scope::inMyTeam($to)) {
+            json_fail('You can assign leads only to members of your own team.', ['assigned_to' => 'Not in your team.']);
+        }
+    }
+
     public function assign(): void
     {
         Auth::require('leads.assign');
         $lead = Scope::lead($this->id());
         $to = input_int('assigned_to');
+        $this->assertAssignable($to);
         $this->attempt(fn() => LeadService::assign((int)$lead['id'], $to ?: null, 'manual', input_str('note', 255)));
         json_ok($to ? 'Lead assigned.' : 'Lead unassigned.', ['reload' => true]);
     }
@@ -371,13 +389,16 @@ final class LeadsController extends Controller
             case 'round_robin':
                 Auth::require('leads.assign');
                 $to = input_int('assigned_to');
+                if ($action === 'assign') {
+                    $this->assertAssignable($to);
+                }
                 foreach ($ids as $id) {
                     try {
-                        $target = $action === 'round_robin' ? LeadService::nextRoundRobin() : $to;
+                        $target = $action === 'round_robin' ? LeadService::nextRoundRobin((int)DB::val('SELECT source_id FROM leads WHERE id = ?', [$id]) ?: null) : $to;
                         if ($action === 'round_robin' && !$target) {
                             json_fail('No users are in the round-robin pool. Add them under Settings → Leads.');
                         }
-                        LeadService::assign($id, $target ?: null, $action === 'round_robin' ? 'round_robin' : 'bulk');
+                        LeadService::assign($id, $target ?: null, $action === 'round_robin' ? 'round_robin' : 'bulk', input('note') ?: null);
                         $done++;
                     } catch (DomainException $e) {
                         $errors[] = $e->getMessage();
@@ -431,6 +452,14 @@ final class LeadsController extends Controller
         $lead = Scope::lead($this->id());
         $text = input_str('note', 4000);
         $type = input_in('note_type', ['note', 'call', 'whatsapp', 'email', 'meeting'], 'note');
+        if ($type === 'call') {
+            $outcome = input_in('call_outcome', array_keys(FirstCallSla::OUTCOMES));
+            if (!$outcome) {
+                json_fail('Choose what happened on the call.', ['call_outcome' => 'Choose the call outcome.']);
+            }
+            $this->attempt(fn() => FirstCallSla::logCall((int)$lead['id'], $outcome, $text ?: null));
+            json_ok('Call recorded.', ['reload' => true]);
+        }
         if (!$text) {
             json_fail('Write a note first.', ['note' => 'Write a note first.']);
         }
@@ -472,6 +501,45 @@ final class LeadsController extends Controller
     }
 
     // -------------------------------------------------------- duplicates
+    /** Register of every assignment and transfer: who moved which lead, from whom, to whom, why. */
+    public function transfers(): void
+    {
+        Auth::require('leads.view');
+        [$ss, $sp] = Scope::leads('l');
+        $w = ['l.deleted_at IS NULL'];
+        $p = [];
+        if ($q = input('q')) {
+            $w[] = '(l.full_name LIKE ? OR l.lead_code LIKE ? OR l.mobile LIKE ?)';
+            $like = '%' . $q . '%';
+            array_push($p, $like, $like, $like);
+        }
+        if ($user = input_int('user_id')) {
+            $w[] = '(a.from_user_id = ? OR a.to_user_id = ?)';
+            array_push($p, $user, $user);
+        }
+        if ($method = input_in('method', ['manual', 'bulk', 'round_robin', 'import', 'api', 'system'], '')) {
+            $w[] = 'a.method = ?';
+            $p[] = $method;
+        }
+        if ($from = input_date('from')) {
+            $w[] = 'a.created_at >= ?';
+            $p[] = $from . ' 00:00:00';
+        }
+        if ($to = input_date('to')) {
+            $w[] = 'a.created_at <= ?';
+            $p[] = $to . ' 23:59:59';
+        }
+        $where = implode(' AND ', $w) . $ss;
+        $params = array_merge($p, $sp);
+        $from = 'FROM lead_assignments a JOIN leads l ON l.id = a.lead_id LEFT JOIN users fu ON fu.id = a.from_user_id
+            LEFT JOIN users tu ON tu.id = a.to_user_id LEFT JOIN users bu ON bu.id = a.assigned_by';
+        $page = paginate("SELECT COUNT(*) $from WHERE $where",
+            "SELECT a.*, l.lead_code, l.full_name, l.company_name, fu.name from_name, tu.name to_name, bu.name by_name $from WHERE $where ORDER BY a.id DESC",
+            $params, 50);
+        $users = sales_users();   // the user's own team (everyone for admins)
+        $this->render('leads/transfers', ['page' => $page, 'users' => $users], ['title' => 'Lead transfer history', 'active' => 'transfers']);
+    }
+
     public function duplicates(): void
     {
         Auth::require('leads.duplicates');

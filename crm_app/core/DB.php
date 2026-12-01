@@ -116,6 +116,34 @@ final class DB
         }
     }
 
+    /**
+     * Like tx(), but when it is the outermost transaction and MySQL reports a deadlock or lock
+     * wait timeout (two leads at the same instant), the whole transaction is run again, up to
+     * $attempts times. Inside another transaction it simply joins it: the outer one decides.
+     */
+    public static function txRetry(callable $fn, int $attempts = 3): mixed
+    {
+        if (self::$txDepth > 0) {
+            return self::tx($fn);
+        }
+        for ($i = 1; ; $i++) {
+            try {
+                return self::tx($fn);
+            } catch (PDOException $e) {
+                $code = (int)($e->errorInfo[1] ?? 0);
+                if ($i >= $attempts || !in_array($code, [1213, 1205], true)) {
+                    throw $e;
+                }
+                usleep(random_int(20000, 80000) * $i);
+            }
+        }
+    }
+
+    public static function inTransaction(): bool
+    {
+        return self::$txDepth > 0;
+    }
+
     /** Builds "?,?,?" for an IN() list and appends values to $params. */
     public static function in(array $values, array &$params): string
     {

@@ -118,76 +118,61 @@ final class HooksController extends Controller
     private function verifySignature(array $cfg, string $raw): bool
     {
         if (empty($cfg['app_secret'])) {
-            return true;
+            return false;   // unsigned webhooks could be forged: the App Secret is required
         }
         $sig = $_SERVER['HTTP_X_HUB_SIGNATURE_256'] ?? '';
         return is_string($sig) && hash_equals('sha256=' . hash_hmac('sha256', $raw, (string)$cfg['app_secret']), $sig);
     }
 
+    /**
+     * Meta Lead Ads webhook (Facebook and Instagram). GET: Meta's verification handshake.
+     * POST: the X-Hub-Signature-256 is checked with the App Secret (unsigned calls are refused),
+     * the lead ids are stored and Meta gets 200 at once; the leads are fetched and imported right
+     * after the reply where the server allows it, otherwise by the every-minute cron job.
+     */
     public function meta(): void
     {
-        [$enabled, $cfg] = $this->integration('meta_lead_ads');
-        if (!$enabled) {
+        $cfg = MetaLeads::config();
+        if (!$cfg['enabled']) {
             http_response_code(404);
             exit;
         }
         $this->verifySubscription($cfg);
         $raw = file_get_contents('php://input') ?: '';
-        if (!$this->verifySignature($cfg, $raw)) {
-            $this->log('meta_lead_ads', 'webhook', 'denied', 'Bad signature');
+        if (strlen($raw) > 1048576) {
+            $this->reply(['ok' => false], 413);
+        }
+        if (!MetaLeads::validSignature($raw, $_SERVER['HTTP_X_HUB_SIGNATURE_256'] ?? null, $cfg['app_secret'] ?? null)) {
+            $this->log('meta_lead_ads', 'webhook', 'denied', empty($cfg['app_secret']) ? 'App Secret not saved: webhook refused' : 'Bad signature from ' . client_ip());
             $this->reply(['ok' => false], 401);
         }
-        $body = json_decode($raw, true) ?: [];
-        $created = 0;
-        Auth::actAsSystem();
-        foreach ($body['entry'] ?? [] as $entry) {
-            foreach ($entry['changes'] ?? [] as $ch) {
-                $leadgenId = (string)($ch['value']['leadgen_id'] ?? '');
-                if ($leadgenId === '' || DB::val('SELECT 1 FROM leads WHERE external_ref = ?', ['meta:' . $leadgenId])) {
-                    continue;
-                }
-                $url = 'https://graph.facebook.com/' . WhatsApp::GRAPH_VERSION . '/' . rawurlencode($leadgenId) . '?fields=field_data,campaign_name,adset_name,ad_name,platform,created_time&access_token=' . rawurlencode((string)$cfg['page_access_token']);
-                $ctx = stream_context_create(['http' => ['timeout' => 15, 'ignore_errors' => true]]);
-                $resp = function_exists('curl_init') ? $this->curlGet($url) : @file_get_contents($url, false, $ctx);
-                $lead = $resp ? json_decode($resp, true) : null;
-                if (!$lead || isset($lead['error'])) {
-                    $this->log('meta_lead_ads', 'fetch', 'error', 'Lead ' . $leadgenId . ': ' . ($lead['error']['message'] ?? 'no response'));
-                    DB::run("UPDATE integrations SET last_error = ? WHERE provider = 'meta_lead_ads'", [$lead['error']['message'] ?? 'Graph API request failed']);
-                    continue;
-                }
-                $f = [];
-                foreach ($lead['field_data'] ?? [] as $fd) {
-                    $f[strtolower((string)$fd['name'])] = (string)($fd['values'][0] ?? '');
-                }
-                $platform = strtolower((string)($lead['platform'] ?? '')) === 'ig' ? 'Instagram' : 'Facebook';
-                $sourceName = (string)($cfg['default_source'] ?? ($platform === 'Instagram' ? 'Instagram Ads' : 'Facebook Ads'));
-                $in = [
-                    'full_name' => $f['full_name'] ?? trim(($f['first_name'] ?? '') . ' ' . ($f['last_name'] ?? '')) ?: 'Facebook lead',
-                    'mobile' => $f['phone_number'] ?? $f['phone'] ?? '', 'email' => $f['email'] ?? null, 'city' => $f['city'] ?? null, 'state' => $f['state'] ?? null,
-                    'company_name' => $f['company_name'] ?? null, 'requirement' => implode("\n", array_map(fn($k, $v) => $k . ': ' . $v, array_keys($f), $f)),
-                    'campaign_name' => $lead['campaign_name'] ?? null, 'adset_name' => $lead['adset_name'] ?? null, 'ad_name' => $lead['ad_name'] ?? null,
-                    'platform' => $platform, 'marketing_channel' => 'Paid Social', 'utm_source' => strtolower($platform), 'utm_medium' => 'paid_social',
-                    'source_id' => DB::val('SELECT id FROM lead_sources WHERE name = ?', [$sourceName]),
-                ];
-                if (!empty($lead['campaign_name'])) {
-                    $in['campaign_id'] = DB::val('SELECT id FROM campaigns WHERE name = ? OR external_id = ? ORDER BY id DESC LIMIT 1', [$lead['campaign_name'], (string)($ch['value']['campaign_id'] ?? '')]) ?: null;
-                }
-                [$data, $errors] = LeadService::clean($in);
-                if ($errors) {
-                    $this->log('meta_lead_ads', 'lead', 'invalid', 'Lead ' . $leadgenId . ': ' . implode(' ', $errors), json_encode($lead));
-                    continue;
-                }
-                try {
-                    $res = LeadService::create($data, ['method' => 'api', 'external_ref' => 'meta:' . $leadgenId, 'created_at' => !empty($lead['created_time']) ? date('Y-m-d H:i:s', strtotime($lead['created_time'])) : null]);
-                    $created++;
-                    $this->log('meta_lead_ads', 'lead', 'ok', 'Created ' . $res['code']);
-                } catch (Throwable $e) {
-                    $this->log('meta_lead_ads', 'lead', 'error', $e->getMessage());
-                }
+        $body = json_decode($raw, true);
+        if (!is_array($body)) {
+            $this->reply(['ok' => false], 400);
+        }
+        $queued = MetaLeads::enqueueWebhook($body);
+        $this->log('meta_lead_ads', 'webhook', 'ok', $queued . ' new lead(s) queued');
+        // Answer Meta now; import afterwards so a slow Graph API call never makes Meta retry.
+        http_response_code(200);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['ok' => true, 'queued' => $queued]);
+        if ($queued) {
+            if (function_exists('fastcgi_finish_request')) {
+                fastcgi_finish_request();
+            } elseif (function_exists('litespeed_finish_request')) {
+                litespeed_finish_request();
+            } else {
+                exit;   // the cron job imports it within a minute
+            }
+            ignore_user_abort(true);
+            Auth::actAsSystem();
+            try {
+                MetaLeads::processQueue(10);
+            } catch (Throwable $e) {
+                app_log('error', 'Meta import after webhook: ' . $e->getMessage());
             }
         }
-        DB::run("UPDATE integrations SET last_synced_at = NOW() WHERE provider = 'meta_lead_ads'");
-        $this->reply(['ok' => true, 'created' => $created]);
+        exit;
     }
 
     private function curlGet(string $url): ?string
@@ -220,7 +205,7 @@ final class HooksController extends Controller
         }
         $raw = file_get_contents('php://input') ?: '';
         if (!$this->verifySignature($cfg, $raw)) {
-            $this->log('whatsapp_cloud', 'webhook', 'denied', 'Bad signature');
+            $this->log('whatsapp_cloud', 'webhook', 'denied', empty($cfg['app_secret']) ? 'App secret not saved: webhook refused (WhatsApp → Setup)' : 'Bad signature from ' . client_ip());
             $this->reply(['ok' => false], 401);
         }
         $body = json_decode($raw, true) ?: [];

@@ -19,6 +19,7 @@ crm_app/config/config.php
 # Folder contents are ignored; the protective .htaccess / index.html stay tracked.
 crm_app/storage/installed.lock
 crm_app/storage/cron.lock
+crm_app/storage/locks/
 crm_app/storage/tmp/
 crm_app/storage/wa_media/
 

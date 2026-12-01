@@ -7,6 +7,7 @@
       <div class="meta-row">
         <span><i class="fa-solid fa-id-badge"></i><?= e($u['role_name']) ?><?= $u['designation'] ? ' · ' . e($u['designation']) : '' ?></span>
         <?php if ($u['department']): ?><span><i class="fa-solid fa-sitemap"></i><?= e($u['department']) ?></span><?php endif; ?>
+        <?php if (!empty($u['territory'])): ?><span><i class="fa-solid fa-map-location-dot"></i><?= e($u['territory']) ?></span><?php endif; ?>
         <span><i class="fa-solid fa-envelope"></i><?= e($u['email']) ?></span>
         <?php if ($u['phone']): ?><span><i class="fa-solid fa-phone"></i><?= e($u['phone']) ?></span><?php endif; ?>
         <?php if ($u['manager']): ?><span><i class="fa-solid fa-user-tie"></i>Reports to <?= e($u['manager']) ?></span><?php endif; ?>

@@ -9,7 +9,7 @@ $logo = (string)setting('company_logo', '');
 ?>
 <header class="d-head">
   <div class="d-brand">
-    <img src="<?= e($logo !== '' ? public_upload_url($logo) : base_path() . '/assets/images/logo.svg') ?>" alt="">
+    <img src="<?= e(company_logo_url()) ?>" alt="">
     <div>
       <h1><?= e($co['name']) ?></h1>
       <?php if ($co['tag']): ?><div class="tag"><?= e($co['tag']) ?></div><?php endif; ?>

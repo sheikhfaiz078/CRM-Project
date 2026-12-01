@@ -292,12 +292,15 @@ final class OrderService
                                 COALESCE(SUM(CASE WHEN payment_type = 'refund' THEN amount ELSE 0 END),0) refunded
                          FROM payments WHERE order_id = ? AND status = 'received'", [$orderId]);
         $paid = round((float)$sums['received'] - (float)$sums['refunded'], 2);
-        $balance = $o['status'] === 'cancelled' ? 0.0 : round((float)$o['grand_total'] - $paid, 2);
+        // Issued debit notes add to what is owed; credit notes reduce it (only on active invoices).
+        $adjust = (float)DB::val("SELECT COALESCE(SUM(CASE WHEN n.note_type = 'debit' THEN n.total ELSE -n.total END), 0)
+            FROM invoice_notes n JOIN invoices i ON i.id = n.invoice_id WHERE n.order_id = ? AND n.status = 'issued' AND i.status <> 'cancelled'", [$orderId]);
+        $balance = $o['status'] === 'cancelled' ? 0.0 : round((float)$o['grand_total'] + $adjust - $paid, 2);
         DB::update('orders', ['amount_paid' => $paid, 'balance_due' => max(0, $balance)], 'id = ?', [$orderId]);
 
         $inv = DB::row("SELECT * FROM invoices WHERE order_id = ? AND status <> 'cancelled' LIMIT 1", [$orderId]);
         if ($inv) {
-            $total = (float)$inv['grand_total'];
+            $total = round((float)$inv['grand_total'] + $adjust, 2);
             $bal = round($total - $paid, 2);
             if ((float)$sums['refunded'] > 0 && $paid <= 0.009) {
                 $status = 'refunded';

@@ -134,6 +134,8 @@ $rows = $items ?: [];
       <textarea class="form-control form-control-sm" data-f="description" rows="1" placeholder="Description (optional)" maxlength="4000"></textarea>
       <div class="d-flex gap-1 mt-1"><input class="form-control form-control-sm" data-f="sku" placeholder="SKU" maxlength="60"><input class="form-control form-control-sm" data-f="hsn_code" placeholder="HSN/SAC" maxlength="12"><input class="form-control form-control-sm" data-f="unit" value="Nos" maxlength="20" style="max-width:72px" aria-label="Unit"></div>
       <input type="hidden" data-f="product_id"><small class="text-body-secondary" data-stock></small>
+      <small class="d-block text-body-secondary" data-price-note></small>
+      <small class="d-block text-danger fw-semibold" data-price-warn role="status"></small>
     </td>
     <td class="qb-num"><input class="form-control text-end" data-f="qty" value="1" inputmode="decimal"></td>
     <td class="qb-num"><input class="form-control text-end" data-f="unit_price" value="0" inputmode="decimal"></td>
@@ -144,4 +146,4 @@ $rows = $items ?: [];
   </tr>
 </template>
 <script>window.__qbItems = <?= json_encode(array_map(fn($i) => array_intersect_key($i, array_flip(['item_type', 'product_id', 'name', 'description', 'sku', 'hsn_code', 'unit', 'qty', 'unit_price', 'discount_type', 'discount_value', 'gst_rate'])), $rows), JSON_HEX_TAG | JSON_HEX_AMP) ?>;
-window.__qbLookup = { products: <?= json_encode(url('products/lookup')) ?>, leads: <?= json_encode(url('leads/lookup')) ?>, customers: <?= json_encode(url('customers/lookup')) ?> };</script>
+window.__qbLookup = { price: <?= json_encode(url('quotations/price')) ?>, products: <?= json_encode(url('products/lookup')) ?>, leads: <?= json_encode(url('leads/lookup')) ?>, customers: <?= json_encode(url('customers/lookup')) ?> };</script>

@@ -30,16 +30,13 @@ $hook = fn($r) => absolute_url($r);
   </div>
 </form>
 
-<form class="card mb-4" method="post" action="<?= e(url('settings/integration-save')) ?>" data-ajax>
-  <?= csrf_field() ?><input type="hidden" name="provider" value="meta_lead_ads">
-  <div class="card-header"><h6><span class="status-light <?= $light('meta_lead_ads') ?>"></span>Meta Lead Ads (Facebook &amp; Instagram)</h6><span class="sub"><?= e($label[$st('meta_lead_ads')] ?? '') ?></span></div>
-  <div class="card-body"><div class="row g-3">
-    <div class="col-12 small">In your Meta app, subscribe the Page to the <code>leadgen</code> webhook with this callback URL and your verify token. Each new form submission is fetched from the Graph API with the Page access token and created as a lead (source “Facebook Ads”, campaign / ad set / ad names attached).</div>
-    <div class="col-12"><label class="form-label">Callback URL</label><div class="input-group input-group-sm"><input class="form-control" readonly value="<?= e($hook('hooks/meta')) ?>"><button class="btn btn-light" type="button" data-copy="<?= e($hook('hooks/meta')) ?>"><i class="fa-regular fa-copy"></i></button></div></div>
-    <?php $field('meta_lead_ads', 'verify_token', 'Verify token', 'Any secret string; enter the same in Meta.'); $field('meta_lead_ads', 'app_secret', 'App secret', 'Used to verify the X-Hub-Signature-256 header.'); $field('meta_lead_ads', 'page_access_token', 'Page access token', 'Long-lived token with leads_retrieval permission.'); $field('meta_lead_ads', 'default_source', 'Lead source name', 'Defaults to Facebook Ads'); ?>
-  </div></div>
-  <div class="card-footer d-flex justify-content-between"><label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="is_enabled" value="1"<?= checked(($rows['meta_lead_ads']['is_enabled'] ?? 0)) ?>> Enabled</label><button class="btn btn-sm btn-primary" type="submit">Save</button></div>
-</form>
+<div class="card mb-4">
+  <div class="card-header"><h6><span class="status-light <?= $light('meta_lead_ads') ?>"></span>Meta Lead Ads (Facebook &amp; Instagram)</h6><span class="sub"><?= e(['connected' => 'Connected (last test passed)', 'credentials_saved' => 'Saved, not tested yet', 'error' => 'Connection test failed', 'disabled' => 'Disconnected'][$st('meta_lead_ads')] ?? 'Not configured') ?></span></div>
+  <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <p class="small mb-0">Facebook and Instagram lead-form leads arrive by webhook, are fetched from the Graph API, mapped per form and assigned by the same round-robin as every other source.</p>
+    <a class="btn btn-sm btn-primary" href="<?= e(url('meta/setup')) ?>">Open Meta Lead Ads setup</a>
+  </div>
+</div>
 
 <div class="card mb-4">
   <div class="card-header"><h6><span class="status-light <?= $light('whatsapp_cloud') ?>"></span>WhatsApp Business Platform (Cloud API)</h6><span class="sub"><?= e($label[$st('whatsapp_cloud')] ?? '') ?></span></div>

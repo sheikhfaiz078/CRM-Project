@@ -7,7 +7,7 @@ $fmtAddr = fn(array $a) => implode(', ', array_filter([$a['line1'], $a['line2'],
     <?= avatar($c['name'], 'lg') ?>
     <div>
       <div class="crumbs"><a href="<?= e(url('customers')) ?>">Customers</a><i class="fa-solid fa-chevron-right"></i><?= e($c['customer_code']) ?></div>
-      <h2><?= e($c['name']) ?> <span class="badge-soft tone-accent"><?= e($c['customer_type']) ?></span></h2>
+      <h2><?= e($c['name']) ?> <span class="badge-soft tone-accent"><?= e($c['customer_type']) ?></span><?php if (!$c['is_active']): ?> <span class="badge text-bg-secondary">Deactivated</span><?php endif; ?></h2>
       <div class="meta-row">
         <?php if ($c['company_name']): ?><span><i class="fa-solid fa-building"></i><?= e($c['company_name']) ?></span><?php endif; ?>
         <span><i class="fa-solid fa-phone"></i><a href="tel:<?= e($c['mobile']) ?>"><?= e($c['mobile']) ?></a></span>
@@ -25,7 +25,8 @@ $fmtAddr = fn(array $a) => implode(', ', array_filter([$a['line1'], $a['line2'],
     <div class="dropdown">
       <button class="btn btn-light" data-bs-toggle="dropdown" type="button" aria-label="More"><i class="fa-solid fa-ellipsis"></i></button>
       <ul class="dropdown-menu dropdown-menu-end">
-        <?php if (Auth::can('customers.edit')): ?><li><a class="dropdown-item" href="<?= e(url('customers/edit', ['id' => $id])) ?>"><i class="fa-solid fa-pen"></i> Edit customer</a></li><?php endif; ?>
+        <?php if (Auth::can('customers.edit')): ?><li><a class="dropdown-item" href="<?= e(url('customers/edit', ['id' => $id])) ?>"><i class="fa-solid fa-pen"></i> Edit customer</a></li>
+        <li><a class="dropdown-item" href="#" data-post="<?= e(url('customers/toggle')) ?>" data-params='<?= e(json_encode(['id' => $id])) ?>' data-confirm="<?= $c['is_active'] ? 'Deactivate this customer? Quotations, orders, invoices and payments stay. No new quotations can be started until the customer is reactivated.' : 'Reactivate this customer for new quotations?' ?>"><i class="fa-solid <?= $c['is_active'] ? 'fa-user-slash' : 'fa-user-check' ?>"></i> <?= $c['is_active'] ? 'Deactivate' : 'Reactivate' ?></a></li><?php endif; ?>
         <?php if (Auth::can('services.manage')): ?><li><a class="dropdown-item" href="#" data-modal="<?= e(url('services/request-form', ['customer_id' => $id])) ?>" data-modal-size="lg"><i class="fa-solid fa-screwdriver-wrench"></i> New service request</a></li><?php endif; ?>
         <?php if (Auth::can('tasks.manage')): ?><li><a class="dropdown-item" href="#" data-modal="<?= e(url('tasks/form', ['related_type' => 'customer', 'related_id' => $id])) ?>"><i class="fa-solid fa-list-check"></i> Add task</a></li><?php endif; ?>
         <?php if (Auth::can('customers.delete')): ?><li><hr class="dropdown-divider"></li><li><a class="dropdown-item text-danger" href="#" data-post="<?= e(url('customers/delete')) ?>" data-params='<?= e(json_encode(['id' => $id])) ?>' data-confirm="Delete this customer? Customers with orders cannot be deleted." data-danger><i class="fa-solid fa-trash"></i> Delete</a></li><?php endif; ?>

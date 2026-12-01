@@ -1,3 +1,5 @@
+> **v1.2.0 and later:** use [HOSTINGER_DEPLOYMENT_GUIDE.md](HOSTINGER_DEPLOYMENT_GUIDE.md) and [HOSTINGER_CRON_SETUP.md](HOSTINGER_CRON_SETUP.md). The cron line below (`reminders.php`) is replaced by `run-job.php due` every minute.
+
 # Deploying GymSales CRM on Hostinger
 
 > **Reinstalling after deleting files?** Use `dist/GymSalesCRM-v1.1-hostinger-upload.zip` and `docs/HOSTINGER-UPLOAD-GUIDE.md`. The installer reconnects to a database that still holds your data when you sign in with an existing Super Admin; nothing is deleted.

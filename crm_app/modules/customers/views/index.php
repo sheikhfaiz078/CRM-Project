@@ -8,6 +8,7 @@
         <li><a class="dropdown-item" href="<?= e(url('customers/export') . query_with(['format' => 'csv', 'page' => null])) ?>"><i class="fa-solid fa-file-csv"></i> CSV</a></li>
       </ul></div>
     <?php endif; ?>
+    <?php if (Auth::can('customers.create')): ?><a href="<?= e(url('customers/import')) ?>" class="btn btn-light"><i class="fa-solid fa-file-import"></i> Import</a><?php endif; ?>
     <?php if (Auth::can('customers.create')): ?><a href="<?= e(url('customers/create')) ?>" class="btn btn-primary"><i class="fa-solid fa-plus"></i> Add customer</a><?php endif; ?>
   </div>
 </div>
@@ -19,6 +20,7 @@
     <div class="f-item"><label>Type</label><select name="customer_type" class="form-select form-select-sm"><?= options(['B2B' => 'B2B', 'B2C' => 'B2C'], input('customer_type'), 'All') ?></select></div>
     <div class="f-item"><label>Account manager</label><select name="account_manager_id" class="form-select form-select-sm"><?= options($users, input('account_manager_id'), 'Anyone') ?></select></div>
     <div class="f-item"><label>City</label><input name="city" value="<?= e(input('city', '')) ?>" class="form-control form-control-sm"></div>
+    <div class="f-item"><label>Status</label><select name="status" class="form-select form-select-sm"><?= options(['active' => 'Active', 'inactive' => 'Deactivated'], input('status'), 'All') ?></select></div>
     <div class="f-item"><label>Balance</label><select name="outstanding" class="form-select form-select-sm"><?= options(['1' => 'Has outstanding'], input('outstanding'), 'Any') ?></select></div>
     <div class="d-flex gap-2 ms-auto"><a href="<?= e(url('customers')) ?>" class="btn btn-sm btn-light">Reset</a><button class="btn btn-sm btn-primary" type="submit">Apply</button></div>
   </form>

@@ -159,7 +159,19 @@ final class QuotationsController extends Controller
     public function calc(): void
     {
         [$res, $pos, $supply] = $this->calculatePosted();
-        json_response(['ok' => true, 'supply_type' => $supply, 'place_of_supply' => $pos, 'totals' => $res['totals'], 'lines' => array_map(fn($l) => ['taxable' => $l['taxable_amount'], 'tax' => $l['cgst_amount'] + $l['sgst_amount'] + $l['igst_amount'], 'total' => $l['line_total']], $res['items']), 'errors' => $res['errors']]);
+        $flags = array_map(fn($x) => Pricing::describe($x), Pricing::exceptions($res['items']));
+        json_response(['ok' => true, 'supply_type' => $supply, 'place_of_supply' => $pos, 'totals' => $res['totals'], 'lines' => array_map(fn($l) => ['taxable' => $l['taxable_amount'], 'tax' => $l['cgst_amount'] + $l['sgst_amount'] + $l['igst_amount'], 'total' => $l['line_total']], $res['items']), 'errors' => $res['errors'],
+            'price_flags' => (object)$flags, 'can_approve' => Auth::can('quotations.approve')]);
+    }
+
+    /** The price to quote for a product, customer or lead and quantity (pricing rules), with the reason and limits. */
+    public function price(): void
+    {
+        Auth::require('quotations.create', 'quotations.edit');
+        $productId = input_int('product_id') ?: json_fail('Choose a product.');
+        $qty = max(0.001, (float)(input_dec('qty') ?? 1));
+        $buyer = Pricing::buyer(input_int('customer_id'), input_int('lead_id'));
+        json_response(['ok' => true] + $this->attempt(fn() => Pricing::resolve($productId, $buyer, $qty, input_date('date'))));
     }
 
     public function save(): void
@@ -202,7 +214,10 @@ final class QuotationsController extends Controller
             $customerId = $customerId ?: ($lead['customer_id'] ? (int)$lead['customer_id'] : null);
         }
         if ($customerId) {
-            Scope::customer($customerId);
+            $cust = Scope::customer($customerId);
+            if (!$old && empty($cust['is_active'])) {
+                json_fail('This customer is deactivated. Reactivate the customer before starting a new quotation.', ['target' => 'Deactivated customer']);
+            }
         }
         if (!$leadId && !$customerId) {
             json_fail('Select the customer or lead this quotation is for.', ['target' => 'Required']);
@@ -219,7 +234,16 @@ final class QuotationsController extends Controller
             'assigned_to' => Auth::can('leads.assign') ? (input_int('assigned_to') ?: Auth::id()) : ($old['assigned_to'] ?? Auth::id()),
         ] + $res['totals'];
 
-        $qid = DB::tx(function () use ($id, $old, $header, $res) {
+        // Prices outside a product's minimum/maximum need approval: a salesperson's quotation goes to
+        // "pending approval"; someone who may approve it approves it by saving (recorded in the audit log).
+        $exceptions = Pricing::exceptions($res['items']);
+        $header['price_flags'] = $exceptions ? json_encode(array_values($exceptions), JSON_UNESCAPED_UNICODE) : null;
+        $needsApproval = $exceptions && !Auth::can('quotations.approve');
+        if ($needsApproval) {
+            $header['status'] = 'pending_approval';
+        }
+
+        $qid = DB::tx(function () use ($id, $old, $header, $res, $exceptions, $needsApproval) {
             if ($id) {
                 [$o, $n] = diff_values($old, $header);
                 DB::update('quotations', $header, 'id = ?', [$id]);
@@ -229,7 +253,7 @@ final class QuotationsController extends Controller
                 }
             } else {
                 $header['quote_number'] = Numbering::next('quotation', $header['quote_date']);
-                $header['status'] = 'draft';
+                $header['status'] ??= 'draft';
                 $header['created_by'] = Auth::id();
                 $id = DB::insert('quotations', $header);
             }
@@ -244,8 +268,19 @@ final class QuotationsController extends Controller
             if (!$old) {
                 Notifier::send(array_diff(Notifier::usersWith('quotations.approve'), [Auth::id()]), 'quotation_new', 'New quotation ' . $number, $header['bill_name'] . ' · ' . inr($header['grand_total']) . ' by ' . Auth::user()['name'], Notifier::link('quotations/view', ['id' => $id]));
             }
+            if ($needsApproval) {
+                $what = implode('; ', array_map(fn($x) => Pricing::describe($x), $exceptions));
+                Notifier::send(array_diff(Notifier::usersWith('quotations.approve'), [Auth::id()]), 'quotation_approval', 'Price approval needed: ' . $number, $what, Notifier::link('quotations/view', ['id' => $id]));
+                log_activity($header['lead_id'], $header['customer_id'], 'quotation', 'Quotation ' . $number . ' sent for price approval – ' . $what . '.');
+            } elseif ($exceptions) {
+                audit('price_exception_approved', 'quotation', $id, null, ['lines' => array_values($exceptions)]);
+            }
             return $id;
         });
+        if ($needsApproval) {
+            flash('warning', 'Quotation saved and sent to a manager for approval: a price is outside the allowed range.');
+            json_ok('', ['redirect' => url('quotations/view', ['id' => $qid])]);
+        }
         if (input('then') === 'send') {
             $this->transition($qid, 'send');
         }

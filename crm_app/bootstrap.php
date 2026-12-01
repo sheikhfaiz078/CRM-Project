@@ -7,7 +7,7 @@ declare(strict_types=1);
 
 define('APP_ROOT', __DIR__);
 define('STORAGE_PATH', APP_ROOT . '/storage');
-define('APP_VERSION', '1.1.3');
+define('APP_VERSION', '1.2.0');
 if (!defined('PUBLIC_ROOT')) {
     define('PUBLIC_ROOT', '');
 }

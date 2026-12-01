@@ -2,6 +2,7 @@
 /** @var string $waTab @var array $cfg */
 $tabMap = ['inbox' => ['whatsapp', 'Inbox', 'fa-regular fa-comments', 'whatsapp.use'],
     'automations' => ['whatsapp/automations', 'Automations', 'fa-solid fa-diagram-project', 'whatsapp.manage'],
+    'alerts' => ['whatsapp/alerts', 'Team alerts', 'fa-regular fa-bell', 'whatsapp.use'],
     'templates' => ['whatsapp/templates', 'Templates', 'fa-regular fa-file-lines', 'whatsapp.manage'],
     'setup' => ['whatsapp/setup', 'Setup', 'fa-solid fa-plug', 'whatsapp.manage']];
 $current = $waTab === 'automation_form' ? 'automations' : $waTab;

@@ -441,6 +441,16 @@
     navigator.clipboard.writeText(b.getAttribute('data-copy')).then(function () { toast('Copied to clipboard.', 'info'); });
   });
 
+  // Lead timeline: choosing "Call" asks for the call outcome; the note becomes optional
+  document.addEventListener('change', function (e) {
+    var sel = e.target.closest('[data-call-toggle]');
+    if (!sel) return;
+    var form = sel.form, isCall = sel.value === 'call';
+    var out = form.querySelector('[data-call-outcome]'), txt = form.querySelector('[data-note-text]');
+    if (out) { out.classList.toggle('d-none', !isCall); out.required = isCall; }
+    if (txt) { txt.required = !isCall; txt.placeholder = isCall ? 'Call notes (optional)' : 'What was discussed? Next steps?'; }
+  });
+
   // Topbar shadow on scroll
   var tb = document.querySelector('.topbar');
   if (tb) window.addEventListener('scroll', function () { tb.classList.toggle('scrolled', window.scrollY > 4); }, { passive: true });

@@ -154,6 +154,25 @@ final class Auth
         }
     }
 
+    /** Command line only (cron jobs, tests): run as this user, or as the system when null. */
+    public static function cliAs(?int $userId): void
+    {
+        if (PHP_SAPI !== 'cli') {
+            throw new LogicException('Auth::cliAs is only available on the command line.');
+        }
+        self::$user = null;
+        self::$perms = [];
+        if ($userId) {
+            $u = DB::row('SELECT u.*, r.slug AS role_slug, r.name AS role_name FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = ?', [$userId]);
+            if ($u) {
+                unset($u['password_hash']);
+                self::$user = $u;
+                self::$perms = array_flip(DB::col('SELECT p.slug FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id WHERE rp.role_id = ?', [$u['role_id']]));
+            }
+        }
+        Scope::reset();
+    }
+
     public static function check(): bool
     {
         return self::$user !== null;

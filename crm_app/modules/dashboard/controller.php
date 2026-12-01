@@ -32,7 +32,7 @@ final class DashboardController extends Controller
     public function index(): void
     {
         [$from, $to, $key] = self::range();
-        $kpi = $this->kpis($from, $to);
+        $kpi = RoleDashboard::kind() === 'executive' && input('view') !== 'full' ? [] : $this->kpis($from, $to);
         [$fs, $fp] = Scope::followups('f');
         $followups = DB::all("SELECT f.*, l.full_name lead_name, l.mobile lead_mobile, c.name customer_name, c.mobile customer_mobile, u.name assignee
             FROM followups f LEFT JOIN leads l ON l.id = f.lead_id LEFT JOIN customers c ON c.id = f.customer_id LEFT JOIN users u ON u.id = f.assigned_to
@@ -52,7 +52,14 @@ final class DashboardController extends Controller
             [$qs, $qp] = Scope::quotations('q');
             $quotes = DB::all('SELECT q.id, q.quote_number, q.bill_name, q.grand_total, q.status, q.updated_at, q.created_at FROM quotations q WHERE q.deleted_at IS NULL' . $qs . ' ORDER BY COALESCE(q.updated_at, q.created_at) DESC LIMIT 6', $qp);
         }
-        $this->render('dashboard/index', compact('from', 'to', 'key', 'kpi', 'followups', 'overdueCount', 'tasks', 'activity', 'orders', 'quotes'), [
+        $kind = RoleDashboard::kind();
+        if ($kind === 'executive' && input('view') !== 'full') {
+            $focus = RoleDashboard::data('executive');
+            $this->render('dashboard/executive', compact('focus', 'followups'), ['title' => 'Dashboard', 'active' => 'dashboard']);
+            return;
+        }
+        $focus = $kind && $kind !== 'executive' ? RoleDashboard::data($kind) : null;
+        $this->render('dashboard/index', compact('from', 'to', 'key', 'kpi', 'followups', 'overdueCount', 'tasks', 'activity', 'orders', 'quotes', 'focus'), [
             'title' => 'Dashboard', 'active' => 'dashboard', 'charts' => true, 'scripts' => ['dashboard.js'],
         ]);
     }

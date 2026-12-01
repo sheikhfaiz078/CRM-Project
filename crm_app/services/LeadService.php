@@ -10,7 +10,7 @@ final class LeadService
         'customer_type', 'customer_category', 'business_category', 'gym_type', 'business_name', 'business_size', 'gym_members',
         'current_setup', 'project_type', 'requirement', 'estimated_budget', 'purchase_timeline', 'source_id', 'marketing_channel',
         'campaign_id', 'campaign_name', 'adset_name', 'ad_name', 'platform', 'landing_page', 'utm_source', 'utm_medium', 'utm_campaign',
-        'priority',
+        'priority', 'product_interest_id',
     ];
 
     public static function statusId(string $slug): int
@@ -61,11 +61,14 @@ final class LeadService
             $b = str_replace([',', ' ', '₹'], '', (string)$d['estimated_budget']);
             $d['estimated_budget'] = is_numeric($b) && (float)$b >= 0 ? round((float)$b, 2) : null;
         }
-        foreach (['source_id', 'campaign_id'] as $f) {
+        foreach (['source_id', 'campaign_id', 'product_interest_id'] as $f) {
             $d[$f] = $d[$f] !== null && ctype_digit((string)$d[$f]) ? (int)$d[$f] : null;
         }
         if ($d['source_id'] && !DB::val('SELECT 1 FROM lead_sources WHERE id = ?', [$d['source_id']])) {
             $d['source_id'] = null;
+        }
+        if ($d['product_interest_id'] && !DB::val('SELECT 1 FROM products WHERE id = ?', [$d['product_interest_id']])) {
+            $d['product_interest_id'] = null;
         }
         if ($d['campaign_id']) {
             $camp = DB::row('SELECT id, name FROM campaigns WHERE id = ?', [$d['campaign_id']]);
@@ -146,11 +149,12 @@ final class LeadService
             throw new DuplicateLeadException($dups);
         }
 
-        $res = DB::tx(function () use ($data, $opts, $method, $dups, $isDup) {
+        // txRetry: if two leads arrive at the same instant and MySQL reports a deadlock, try again.
+        $res = DB::txRetry(function () use ($data, $opts, $method, $dups, $isDup) {
             $assignTo = $opts['assigned_to'] ?? null;
             $assignMethod = in_array($method, ['manual', 'bulk', 'import', 'api'], true) ? $method : 'api';
             if (!$assignTo && setting('assignment_mode', 'manual') === 'round_robin') {
-                $assignTo = self::nextRoundRobin();
+                $assignTo = Distribution::next(isset($data['source_id']) ? (int)$data['source_id'] : null);
                 $assignMethod = 'round_robin';
             }
             $row = array_intersect_key($data, array_flip(array_merge(self::FIELDS, ['mobile_norm'])));
@@ -184,6 +188,7 @@ final class LeadService
                 if ((int)$assignTo !== Auth::id()) {
                     Notifier::send((int)$assignTo, 'lead_assigned', 'New lead assigned: ' . $row['full_name'], $row['lead_code'] . ' · ' . ($row['company_name'] ?? '') . ' · ' . $row['mobile'], Notifier::link('leads/view', ['id' => $id]));
                 }
+                FirstCallSla::start($id, (int)$assignTo, $row['assigned_at']);
             }
             return ['id' => $id, 'code' => $row['lead_code'], 'duplicate' => $isDup, 'duplicates' => $dups];
         });
@@ -191,27 +196,15 @@ final class LeadService
         return $res;
     }
 
-    public static function nextRoundRobin(): ?int
+    /** Next executive from the shared distribution engine (locked counter, skips paused / full users). */
+    public static function nextRoundRobin(?int $sourceId = null): ?int
     {
-        $pool = array_map('intval', DB::col('SELECT id FROM users WHERE in_round_robin = 1 AND is_active = 1 ORDER BY id'));
-        if (!$pool) {
-            return null;
-        }
-        $last = (int)setting('round_robin_last_user', '0');
-        $next = $pool[0];
-        foreach ($pool as $uid) {
-            if ($uid > $last) {
-                $next = $uid;
-                break;
-            }
-        }
-        setting_set('round_robin_last_user', (string)$next);
-        return $next;
+        return Distribution::next($sourceId);
     }
 
     public static function assign(int $leadId, ?int $toUser, string $method = 'manual', ?string $note = null): void
     {
-        DB::tx(function () use ($leadId, $toUser, $method, $note) {
+        DB::txRetry(function () use ($leadId, $toUser, $method, $note) {
             $lead = DB::row('SELECT id, full_name, lead_code, assigned_to FROM leads WHERE id = ? FOR UPDATE', [$leadId]);
             if (!$lead) {
                 throw new DomainException('Lead not found.');
@@ -223,7 +216,9 @@ final class LeadService
             if ($toUser && !DB::val('SELECT 1 FROM users WHERE id = ? AND is_active = 1', [$toUser])) {
                 throw new DomainException('Selected user is not active.');
             }
-            DB::update('leads', ['assigned_to' => $toUser, 'assigned_at' => $toUser ? now() : null], 'id = ?', [$leadId]);
+            $at = now();
+            DB::update('leads', ['assigned_to' => $toUser, 'assigned_at' => $toUser ? $at : null], 'id = ?', [$leadId]);
+            FirstCallSla::start($leadId, $toUser, $at);
             DB::insert('lead_assignments', ['lead_id' => $leadId, 'from_user_id' => $from, 'to_user_id' => $toUser, 'assigned_by' => Auth::id(), 'method' => $method, 'note' => $note ? mb_substr($note, 0, 255) : null]);
             $toName = $toUser ? (string)DB::val('SELECT name FROM users WHERE id = ?', [$toUser]) : 'nobody';
             $fromName = $from ? (string)DB::val('SELECT name FROM users WHERE id = ?', [$from]) : null;

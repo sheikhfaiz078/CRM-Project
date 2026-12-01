@@ -22,6 +22,7 @@ $greet = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good ev
     </span>
   </form>
 </div>
+<?php if (!empty($focus)) { include __DIR__ . '/_focus.php'; } ?>
 
 <?php if ($overdueCount > 0): ?>
 <div class="alert alert-danger d-flex align-items-center justify-content-between gap-3 fade-in" role="alert">

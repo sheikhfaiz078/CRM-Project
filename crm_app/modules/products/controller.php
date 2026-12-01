@@ -151,6 +151,22 @@ final class ProductsController extends Controller
         Auth::require('products.manage');
         $id = input_int('id');
         [$d, $errors] = self::clean($_POST);
+        // Minimum and maximum selling prices: only for people who manage pricing.
+        if (Auth::can('pricing.manage') && array_key_exists('min_selling_price', $_POST)) {
+            foreach (['min_selling_price' => 'Minimum selling price', 'max_selling_price' => 'Maximum selling price'] as $f => $label) {
+                $raw = str_replace([',', ' ', '₹'], '', (string)($_POST[$f] ?? ''));
+                $d[$f] = $raw === '' ? null : (is_numeric($raw) && (float)$raw >= 0 ? round((float)$raw, 2) : -1.0);
+                if ($d[$f] !== null && $d[$f] < 0) {
+                    $errors[$f] = $label . ' must be a positive number or empty.';
+                }
+            }
+            if (!$errors && $d['min_selling_price'] !== null && $d['min_selling_price'] > $d['selling_price']) {
+                $errors['min_selling_price'] = 'The minimum cannot be higher than the selling price.';
+            }
+            if (!$errors && $d['max_selling_price'] !== null && $d['max_selling_price'] < $d['selling_price']) {
+                $errors['max_selling_price'] = 'The maximum cannot be lower than the selling price.';
+            }
+        }
         if (!$errors && DB::val('SELECT id FROM products WHERE sku = ?' . ($id ? ' AND id <> ?' : ''), $id ? [$d['sku'], $id] : [$d['sku']])) {
             $errors['sku'] = 'This SKU is already used by another product.';
         }
@@ -163,8 +179,9 @@ final class ProductsController extends Controller
                 $old = DB::row('SELECT * FROM products WHERE id = ?', [$id]) ?? abort(404);
                 [$o, $n] = diff_values($old, $d);
                 DB::update('products', $d, 'id = ?', [$id]);
-                if (array_intersect(array_keys($n), ['selling_price', 'mrp', 'dealer_price', 'wholesale_price', 'gst_rate'])) {
-                    audit('price_change', 'product', $id, array_intersect_key($o, array_flip(['selling_price', 'mrp', 'dealer_price', 'wholesale_price', 'gst_rate'])), array_intersect_key($n, array_flip(['selling_price', 'mrp', 'dealer_price', 'wholesale_price', 'gst_rate'])));
+                $priceFields = ['selling_price', 'mrp', 'dealer_price', 'wholesale_price', 'gst_rate', 'min_selling_price', 'max_selling_price'];
+                if (array_intersect(array_keys($n), $priceFields)) {
+                    audit('price_change', 'product', $id, array_intersect_key($o, array_flip($priceFields)), array_intersect_key($n, array_flip($priceFields)));
                 }
             } else {
                 $d['created_by'] = Auth::id();

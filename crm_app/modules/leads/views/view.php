@@ -18,7 +18,15 @@ $dl = function (string $label, $value) {
         <?php if ($lead['email']): ?><span><i class="fa-solid fa-envelope"></i><a href="mailto:<?= e($lead['email']) ?>"><?= e($lead['email']) ?></a></span><?php endif; ?>
         <?php if ($lead['city']): ?><span><i class="fa-solid fa-location-dot"></i><?= e($lead['city']) ?><?= $lead['state'] ? ', ' . e($lead['state']) : '' ?></span><?php endif; ?>
         <span><i class="fa-regular fa-clock"></i>Created <?= e(fdate($lead['created_at'])) ?></span>
+        <?php if ((int)$calls['attempts'] > 0): ?><span><i class="fa-solid fa-phone-volume"></i><?= num($calls['attempts']) ?> call<?= (int)$calls['attempts'] === 1 ? '' : 's' ?>, <?= num($calls['talks']) ?> answered</span><?php endif; ?>
       </div>
+      <?php if ($sla): $late = $sla['status'] === 'overdue' || strtotime($sla['due_at']) <= time(); ?>
+      <div class="sla-chip <?= $late ? 'is-late' : '' ?>" role="status">
+        <i class="fa-solid fa-stopwatch"></i>
+        <?php if ($late): ?>First call overdue: no call recorded since <?= e(fdatetime($sla['assigned_at'])) ?>. Call now and record it below.
+        <?php else: ?>First call due by <?= e(fdatetime($sla['due_at'])) ?>.<?php endif; ?>
+      </div>
+      <?php endif; ?>
     </div>
   </div>
   <div class="page-actions">
@@ -84,6 +92,13 @@ $dl = function (string $label, $value) {
             $dl('Landing page', $lead['landing_page']); $dl('UTM source', $lead['utm_source']); $dl('UTM medium', $lead['utm_medium']); $dl('UTM campaign', $lead['utm_campaign']);
             $dl('Created by', $lead['creator'] ?? 'System / import'); $dl('Lead created', fdatetime($lead['created_at'])); ?>
           </dl>
+          <?php if ($meta): ?>
+          <h6 class="small-caps mt-4 mb-3">Meta lead ad</h6>
+          <dl class="dl-grid">
+            <?php $dl('Platform', ucfirst((string)$meta['platform'])); $dl('Meta lead ID', $meta['leadgen_id']); $dl('Form ID', $meta['form_id']); $dl('Page ID', $meta['page_id']);
+            $dl('Campaign ID', $meta['campaign_id']); $dl('Ad set ID', $meta['adset_id']); $dl('Ad ID', $meta['ad_id']); $dl('Submitted on Meta', $meta['meta_created_at'] ? fdatetime($meta['meta_created_at']) : null); ?>
+          </dl>
+          <?php endif; ?>
         </div>
 
         <div class="tab-pane fade card-body" id="tActivity" role="tabpanel">
@@ -91,12 +106,16 @@ $dl = function (string $label, $value) {
           <form method="post" action="<?= e(url('leads/note')) ?>" data-ajax data-reset class="mb-4">
             <?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
             <div class="d-flex gap-2 mb-2 flex-wrap">
-              <select name="note_type" class="form-select form-select-sm w-auto" aria-label="Type">
-                <option value="note">Note</option><option value="call">Call log</option><option value="whatsapp">WhatsApp chat</option><option value="email">E-mail</option><option value="meeting">Meeting</option>
+              <select name="note_type" class="form-select form-select-sm w-auto" aria-label="Type" data-call-toggle>
+                <option value="note">Note</option><option value="call">Call</option><option value="whatsapp">WhatsApp chat</option><option value="email">E-mail</option><option value="meeting">Meeting</option>
+              </select>
+              <select name="call_outcome" class="form-select form-select-sm w-auto d-none" aria-label="Call outcome" data-call-outcome>
+                <option value="">What happened?</option>
+                <?php foreach (FirstCallSla::OUTCOMES as $k => $label): ?><option value="<?= e($k) ?>"><?= e($label) ?></option><?php endforeach; ?>
               </select>
               <span class="small text-body-secondary align-self-center">Logged interactions count towards employee performance.</span>
             </div>
-            <textarea name="note" class="form-control mb-2" rows="2" placeholder="What was discussed? Next steps?" maxlength="4000" required></textarea>
+            <textarea name="note" class="form-control mb-2" rows="2" placeholder="What was discussed? Next steps?" maxlength="4000" data-note-text required></textarea>
             <button class="btn btn-sm btn-primary" type="submit"><i class="fa-solid fa-plus"></i> Add to timeline</button>
           </form>
           <?php endif; ?>

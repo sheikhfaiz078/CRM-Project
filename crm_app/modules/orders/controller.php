@@ -58,6 +58,7 @@ final class OrdersController extends Controller
             'history' => DB::all('SELECT h.*, u.name user_name FROM order_status_history h LEFT JOIN users u ON u.id = h.user_id WHERE h.order_id = ? ORDER BY h.id', [$id]),
             'payments' => DB::all('SELECT p.*, u.name recorder FROM payments p LEFT JOIN users u ON u.id = p.recorded_by WHERE p.order_id = ? ORDER BY p.payment_date, p.id', [$id]),
             'invoice' => DB::row("SELECT * FROM invoices WHERE order_id = ? AND status <> 'cancelled' LIMIT 1", [$id]),
+            'proformas' => DB::all('SELECT id, proforma_number, proforma_date, grand_total, status FROM proforma_invoices WHERE order_id = ? ORDER BY id DESC', [$id]),
             'cancelledInvoices' => DB::all("SELECT id, invoice_number, cancelled_reason FROM invoices WHERE order_id = ? AND status = 'cancelled'", [$id]),
             'deliveries' => DB::all('SELECT d.*, t.name team FROM deliveries d LEFT JOIN service_teams t ON t.id = d.team_id WHERE d.order_id = ? ORDER BY d.id DESC', [$id]),
             'installation' => DB::row('SELECT i.*, t.name team FROM installations i LEFT JOIN service_teams t ON t.id = i.team_id WHERE i.order_id = ? ORDER BY i.id DESC LIMIT 1', [$id]),

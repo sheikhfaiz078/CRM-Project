@@ -11,7 +11,7 @@ final class WhatsappController extends Controller
     protected array $perm = ['whatsapp.use', 'whatsapp.manage'];
     protected array $postOnly = ['send', 'reply', 'connect_facebook', 'connect_manual', 'disconnect', 'test', 'webhook_setup', 'settings_save', 'app_save',
         'templates_sync', 'templates_recommended', 'template_save', 'template_delete', 'automation_save', 'automation_toggle', 'automation_delete',
-        'automations_install', 'run_stop', 'optout', 'run_due', 'welcome_setup'];
+        'automations_install', 'run_stop', 'optout', 'run_due', 'welcome_setup', 'alert_retry'];
 
     private function manage(): void
     {
@@ -392,6 +392,41 @@ final class WhatsappController extends Controller
         $runs = DB::all("SELECT r.*, a.name automation, COALESCE(l.full_name, c.name) who FROM wa_runs r JOIN wa_automations a ON a.id = r.automation_id
             LEFT JOIN leads l ON l.id = r.lead_id LEFT JOIN customers c ON c.id = r.customer_id ORDER BY r.updated_at IS NULL, COALESCE(r.updated_at, r.started_at) DESC LIMIT 40");
         $this->tabs('automations', ['rows' => $rows, 'runs' => $runs, 'health' => WaAutomation::health()], 'WhatsApp automations');
+    }
+
+    // ============================================================ team alerts
+    /** WhatsApp alerts to staff (first call overdue): queue, delivery status from Meta, retries. Team-scoped. */
+    public function alerts(): void
+    {
+        Auth::require('whatsapp.use');
+        $scope = '';
+        $sp = [];
+        if (!Auth::can('leads.view_all')) {
+            $scope = ' AND q.user_id IN (' . DB::in(Scope::team(), $sp) . ')';
+        }
+        $counts = DB::pairs("SELECT q.status, COUNT(*) FROM whatsapp_notification_queue q WHERE 1=1$scope GROUP BY q.status", $sp);
+        $where = '1=1' . $scope;
+        $p = $sp;
+        $status = input_in('status', ['pending', 'sent', 'failed', 'cancelled']);
+        if ($status) {
+            $where .= ' AND q.status = ?';
+            $p[] = $status;
+        }
+        $page = paginate("SELECT COUNT(*) FROM whatsapp_notification_queue q WHERE $where",
+            "SELECT q.*, u.name recipient, l.lead_code, l.full_name lead_name, m.status delivery, m.error_message delivery_error, m.updated_at delivery_at
+             FROM whatsapp_notification_queue q LEFT JOIN users u ON u.id = q.user_id LEFT JOIN leads l ON l.id = q.lead_id
+             LEFT JOIN whatsapp_messages m ON m.id = (SELECT MAX(m2.id) FROM whatsapp_messages m2 WHERE m2.provider_message_id = q.wa_message_id)
+             WHERE $where ORDER BY q.id DESC", $p, 50);
+        $this->tabs('alerts', ['page' => $page, 'counts' => $counts, 'status' => $status], 'WhatsApp team alerts');
+    }
+
+    public function alert_retry(): void
+    {
+        $this->manage();
+        $id = input_int('id');
+        $n = NotificationQueue::requeueFailed($id ?: null);
+        audit('whatsapp_alert_retry', 'whatsapp_notification_queue', $id ?: null, null, ['requeued' => $n]);
+        json_ok($n ? $n . ' alert' . ($n === 1 ? '' : 's') . ' queued again. They go out on the next run of the scheduled job (within a minute).' : 'Nothing to retry.', ['reload' => true]);
     }
 
     /** One click: every new lead, however it is added, gets the short WhatsApp welcome. */
@@ -857,6 +892,11 @@ final class WhatsappController extends Controller
             json_fail('Enter the full catalogue link, starting with https://', ['catalogue_url' => 'Invalid link']);
         }
         setting_set('wa_catalogue_url', $url);
+        $ver = trim((string)input('graph_version', ''));
+        if ($ver !== '' && !preg_match('/^v\d{1,2}\.\d$/', $ver)) {
+            json_fail('Enter the Graph API version like v23.0.', ['graph_version' => 'Use the form v23.0']);
+        }
+        setting_set('wa_graph_version', $ver);
         $canUsers = Auth::can('users.manage');
         foreach ((array)($_POST['team'] ?? []) as $uid => $t) {
             if (!ctype_digit((string)$uid) || !is_array($t)) {

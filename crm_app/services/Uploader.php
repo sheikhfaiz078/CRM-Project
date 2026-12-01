@@ -94,7 +94,7 @@ final class Uploader
         $ch = curl_init($url);
         curl_setopt_array($ch, [
             CURLOPT_FILE => $fh, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 8,
-            CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS, CURLOPT_USERAGENT => 'GymSalesCRM-image-import/1.0',
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS, CURLOPT_USERAGENT => 'AvonFitnessCRM-image-import/1.0',
             CURLOPT_NOPROGRESS => false,
             CURLOPT_PROGRESSFUNCTION => static fn($c, $dlTotal, $dl) => $dl > $max ? 1 : 0,
         ]);

@@ -42,7 +42,7 @@ final class WhatsApp
 
     public static function graphVersion(): string
     {
-        $v = (string)config('wa_graph_version', '');
+        $v = (string)(setting('wa_graph_version', '') ?: config('wa_graph_version', ''));
         return preg_match('/^v\d+\.\d+$/', $v) ? $v : self::GRAPH_VERSION;
     }
 
@@ -302,7 +302,7 @@ final class WhatsApp
         $max = self::MEDIA_MAX_BYTES;
         $ch = curl_init($url);
         curl_setopt_array($ch, [CURLOPT_FILE => $fh, CURLOPT_TIMEOUT => 60, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_FOLLOWLOCATION => false,
-            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS | CURLPROTO_HTTP, CURLOPT_USERAGENT => 'GymSalesCRM/' . APP_VERSION,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS | CURLPROTO_HTTP, CURLOPT_USERAGENT => 'AvonFitnessCRM/' . APP_VERSION,
             CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $cfg['access_token']], CURLOPT_NOPROGRESS => false,
             CURLOPT_PROGRESSFUNCTION => static fn($c, $total, $done) => $done > $max ? 1 : 0]);
         $ok = curl_exec($ch);

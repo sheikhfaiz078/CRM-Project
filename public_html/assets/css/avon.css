@@ -1,0 +1,190 @@
+/* ==========================================================================
+   Avon Fitness Maharashtra brand layer. Loaded after style.css: it only swaps
+   the theme tokens and restyles brand surfaces (sidebar, buttons, titles), so
+   the base theme stays intact. Colours: red #ED1C24, black #111111, white,
+   light grey #F4F4F5. Font: Roboto (titles Roboto Black, italic, upper case).
+   ========================================================================== */
+:root {
+  --input-narrow: 7rem;
+  --col-wide: 16rem;
+  /* Brand */
+  --brand-red: #ED1C24;
+  --brand-red-strong: #E11B22;
+  --brand-red-hover: #D71920;
+  --brand-red-active: #B8151B;
+  --brand-red-soft: #FDECEC;
+  --brand-black: #111111;
+  --brand-white: #FFFFFF;
+
+  /* Theme tokens (style.css) */
+  --bg: #F4F4F5;
+  --bg-2: #EDEDEF;
+  --card: #FFFFFF;
+  --accent: #ED1C24;
+  --accent-2: #F6A9AC;
+  --accent-ink: #C8161D;
+  --accent-hover: #D71920;
+  --accent-active: #B8151B;
+  --accent-ink-dark: #111111;
+  --ink: #111111;
+  --ink-hover: #2A2A2D;
+  --ink-active: #000000;
+  --ink-disabled: #71717A;
+  --on-ink: #FFFFFF;
+  --body: #3F3F46;
+  --muted: #6B7280;
+  --placeholder: #9CA3AF;
+  --line: #E5E7EB;
+  --line-soft: #F1F1F3;
+  --line-strong: #D1D5DB;
+  --danger: #B42318;
+  --danger-strong: #9B1C13;
+
+  --surface-subtle: #FAFAFA;
+  --surface-hover: #F7F7F8;
+  --surface-warm: #FFF5F5;
+  --surface-soft-hover: #ECECEE;
+  --muted-bg: #F4F4F5;
+  --danger-bg: #FEF3F2;
+  --chat-bg: #EFEFF1;
+  --glass: rgba(244, 244, 245, .86);
+  --backdrop: #111111;
+
+  --danger-ink: #B42318;
+  --danger-ink-dark: #912018;
+  --danger-border: #FECDCA;
+
+  --tint-accent: rgba(237, 28, 36, .12);
+  --tint-accent-soft: rgba(237, 28, 36, .06);
+  --tint-danger: rgba(180, 35, 24, .12);
+  --ring: 0 0 0 4px rgba(237, 28, 36, .15);
+  --ring-strong: 0 0 0 4px rgba(237, 28, 36, .22);
+  --deco-ring: rgba(237, 28, 36, .22);
+
+  --av0-bg: #FDECEC; --av0-ink: #C8161D;
+  --av1-bg: #E4E4E7; --av1-ink: #27272A;
+
+  --font: 'Roboto', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
+  --font-display: 'Roboto', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
+
+  /* Sidebar */
+  --sb-bg: #111111;
+  --sb-ink: #D4D4D8;
+  --sb-muted: #8E8E98;
+  --sb-hover: #1F1F22;
+  --sb-line: #26262A;
+  --sb-logo-h: 46px;
+}
+
+/* Titles in the Avon style */
+.page-title,
+.auth-title,
+.profile-head h2 {
+  font-weight: 900;
+  font-style: italic;
+  text-transform: uppercase;
+  letter-spacing: -.01em;
+}
+.brand-kicker,
+.eyebrow {
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .18em;
+  color: var(--accent-ink);
+}
+
+/* Buttons: red fills, pill shape */
+.btn { border-radius: var(--r-pill); font-weight: 600; }
+.btn-primary {
+  --bs-btn-bg: var(--brand-red-strong);
+  --bs-btn-border-color: var(--brand-red-strong);
+  --bs-btn-color: var(--brand-white);
+  --bs-btn-hover-bg: var(--brand-red-hover);
+  --bs-btn-hover-border-color: var(--brand-red-hover);
+  --bs-btn-hover-color: var(--brand-white);
+  --bs-btn-active-bg: var(--brand-red-active);
+  --bs-btn-active-border-color: var(--brand-red-active);
+  --bs-btn-disabled-bg: var(--ink-disabled);
+  --bs-btn-disabled-border-color: var(--ink-disabled);
+  --bs-btn-focus-shadow-rgb: 237, 28, 36;
+}
+.btn-dark {
+  --bs-btn-bg: var(--brand-black);
+  --bs-btn-border-color: var(--brand-black);
+}
+a { color: var(--accent-ink); }
+a:hover { color: var(--brand-red-active); }
+
+/* Sidebar: black, white logo, red indicator */
+.sidebar { background: var(--sb-bg); border-right: var(--hairline) solid var(--sb-line); }
+/* Bootstrap makes .offcanvas-lg transparent (!important) on large screens. */
+.sidebar.offcanvas-lg { background-color: var(--sb-bg) !important; }
+.sidebar-brand { flex-direction: column; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-10) var(--sp-9) var(--sp-7); border-bottom: var(--hairline) solid var(--sb-line); position: relative; }
+.sidebar-brand .btn-close { position: absolute; top: var(--sp-7); right: var(--sp-7); filter: invert(1); }
+.brand-link { flex-direction: column; align-items: flex-start; gap: var(--sp-2); color: var(--brand-white); }
+.brand-link:hover { color: var(--brand-white); }
+.sidebar .brand-logo-wide { height: var(--sb-logo-h); width: auto; max-width: 100%; display: block; }
+.brand-region { font-size: var(--fs-xs); font-weight: 800; letter-spacing: .32em; color: var(--brand-white); }
+.brand-sub { font-size: var(--fs-2xs); font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--sb-muted); }
+.sidebar-nav { scrollbar-color: var(--sb-line) transparent; }
+.nav-section { margin: var(--sp-7) var(--sp-5) var(--sp-2); font-size: var(--fs-2xs); font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: var(--sb-muted); }
+.nav-section:first-child { margin-top: var(--sp-3); }
+.sidebar .nav-item { color: var(--sb-ink); font-weight: 500; }
+.sidebar .nav-item i { color: var(--sb-muted); }
+.sidebar .nav-item:hover { background: var(--sb-hover); color: var(--brand-white); }
+.sidebar .nav-item:hover i { color: var(--brand-white); }
+.sidebar .nav-item.active { background: var(--sb-hover); color: var(--brand-white); box-shadow: none; }
+.sidebar .nav-item.active::before { background: var(--brand-red); }
+.sidebar .nav-item.active i { color: var(--brand-red); }
+.sidebar-foot { color: var(--sb-muted); border-top-color: var(--sb-line); }
+
+/* Topbar and footer */
+.topbar { border-bottom: var(--hairline) solid var(--line); }
+.topbar .brand-logo-topbar { height: var(--icon-md); width: auto; }
+
+/* Sign-in page */
+.auth-brand .brand-logo-wide { height: var(--icon-2xl); width: auto; display: block; margin-bottom: var(--sp-5); }
+.auth-aside { background: var(--brand-black); color: var(--sb-ink); }
+.auth-aside h2 { color: var(--brand-white); font-weight: 900; font-style: italic; text-transform: uppercase; }
+.auth-aside li { color: var(--sb-ink); }
+.auth-aside li i { color: var(--brand-red); }
+
+/* Public pages: QR enquiry form and printable QR poster */
+.public-body { background: var(--bg); }
+.public-wrap { min-height: 100vh; display: flex; align-items: flex-start; justify-content: center; padding: var(--sp-13) var(--sp-7); }
+.public-card, .qr-poster { width: 100%; max-width: var(--auth-panel-max); background: var(--card); border: var(--hairline) solid var(--line); border-radius: var(--r-3xl); padding: var(--sp-13) var(--sp-12); box-shadow: var(--shadow-sm); }
+.public-logo { height: var(--icon-2xl); width: auto; display: block; margin-bottom: var(--sp-7); }
+.public-title { font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: -.01em; font-size: var(--fs-4xl); color: var(--ink); margin: var(--sp-2) 0 var(--sp-5); }
+.hp-field { position: absolute; clip-path: inset(50%); width: var(--hairline); height: var(--hairline); overflow: hidden; white-space: nowrap; }
+.qr-poster { text-align: center; }
+.qr-poster .public-logo { margin: 0 auto var(--sp-7); }
+.qr-box { width: min(100%, var(--deco-md)); margin: var(--sp-9) auto var(--sp-5); }
+.qr-box svg { width: 100%; height: auto; display: block; }
+.qr-cta { font-weight: 800; text-transform: uppercase; letter-spacing: .12em; color: var(--accent-ink); margin-bottom: var(--sp-2); }
+.qr-link { font-size: var(--fs-lg); color: var(--ink); word-break: break-all; }
+/* The hidden attribute always wins over utility classes such as d-flex */
+[hidden] { display: none !important; }
+.input-narrow { max-width: var(--input-narrow); }
+.col-wide { min-width: var(--col-wide); }
+
+/* Executive dashboard: three large action cards */
+.exec-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--kpi-min), 1fr)); gap: var(--sp-6); }
+.exec-card { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-9) var(--sp-8); border-radius: var(--r-xl); background: var(--card); border: var(--hairline) solid var(--line); box-shadow: var(--shadow-sm); color: var(--ink); transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+.exec-card:hover { transform: translateY(var(--lift)); box-shadow: var(--shadow); color: var(--ink); }
+.exec-card > i { font-size: var(--fs-2xl); color: var(--brand-red); }
+.exec-card-value { font-size: var(--fs-8xl); font-weight: 900; line-height: 1; }
+.exec-card-label { font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: .02em; }
+.exec-card-hint { font-size: var(--fs-sm); color: var(--muted); }
+.exec-card.is-primary { background: var(--brand-red); border-color: var(--brand-red); color: var(--brand-white); }
+.exec-card.is-primary > i, .exec-card.is-primary .exec-card-hint, .exec-card.is-primary:hover { color: var(--brand-white); }
+
+/* First-call deadline on the lead page */
+.sla-chip { display: inline-flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-4); padding: var(--sp-3) var(--sp-5); border-radius: var(--r-md); background: var(--warning-bg); border: var(--hairline) solid var(--warning-border); color: var(--warning-ink-dark); font-size: var(--fs-sm); font-weight: 600; }
+.sla-chip.is-late { background: var(--danger-bg); border-color: var(--danger); color: var(--danger-ink-dark); }
+
+@media print {
+  .public-wrap { padding: 0; }
+  .qr-poster { border: 0; box-shadow: none; max-width: none; }
+  .no-print { display: none !important; }
+}

@@ -15,6 +15,7 @@ $sortLink = function (string $key, string $label) {
   </div>
   <div class="page-actions">
     <?php if ($dupCount): ?><a href="<?= e(url('leads/duplicates')) ?>" class="btn btn-light"><i class="fa-solid fa-clone"></i> Duplicate review <span class="pill-count"><?= (int)$dupCount ?></span></a><?php endif; ?>
+    <?php if (Auth::canAny('leads.assign', 'leads.view_all')): ?><a href="<?= e(url('leads/transfers')) ?>" class="btn btn-light"><i class="fa-solid fa-right-left"></i> Transfer history</a><?php endif; ?>
     <?php if (Auth::can('leads.import')): ?><a href="<?= e(url('leads/import')) ?>" class="btn btn-light"><i class="fa-solid fa-file-import"></i> Import</a><?php endif; ?>
     <?php if (Auth::can('leads.export')): ?>
     <div class="dropdown">
@@ -77,6 +78,7 @@ $sortLink = function (string $key, string $label) {
       <?php if (Auth::can('leads.delete')): ?><option value="delete">Delete</option><?php endif; ?>
     </select>
     <select name="assigned_to" class="form-select form-select-sm w-auto" data-bulk-field="assign" hidden><?= options($users, null, 'Unassign') ?></select>
+    <input name="note" class="form-control form-control-sm w-auto" data-bulk-field="reason" maxlength="255" placeholder="Reason for the transfer (optional)" aria-label="Reason for the transfer" hidden>
     <select name="status_id" class="form-select form-select-sm w-auto" data-bulk-field="status" hidden><?= options($statusIds) ?></select>
     <select name="lost_reason_id" class="form-select form-select-sm w-auto" data-bulk-field="lost" hidden><?= options($lostReasons, null, 'Lost reason…') ?></select>
     <select name="priority" class="form-select form-select-sm w-auto" data-bulk-field="priority" hidden><?= options(lists('priority')) ?></select>
@@ -140,6 +142,7 @@ document.getElementById('bulkAction')?.addEventListener('change', function () {
   var v = this.value, f = this.form;
   f.querySelectorAll('[data-bulk-field]').forEach(function (el) { el.hidden = true; });
   if (v === 'assign') f.querySelector('[data-bulk-field="assign"]').hidden = false;
+  if (v === 'assign' || v === 'round_robin') f.querySelector('[data-bulk-field="reason"]').hidden = false;
   if (v === 'status') { f.querySelector('[data-bulk-field="status"]').hidden = false; f.querySelector('[data-bulk-field="lost"]').hidden = false; }
   if (v === 'priority') f.querySelector('[data-bulk-field="priority"]').hidden = false;
   f.toggleAttribute('data-confirm', v === 'delete');
